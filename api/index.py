@@ -148,7 +148,8 @@ def collect():
     return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured()}
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):
-    values=list(records.values()); q=q.lower().strip()\n    if turso_configured(): values=load_records(limit=200) or values
+    values=list(records.values()); q=q.lower().strip()
+    if turso_configured(): values=load_records(limit=200) or values
     if q: values=[r for r in values if q in (r["title"]+" "+r["summary"]).lower()]
     if category: values=[r for r in values if r["category"].lower()==category.lower()]
     if source: values=[r for r in values if r["source"].lower()==source.lower()]
