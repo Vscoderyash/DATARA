@@ -1,9 +1,9 @@
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import feedparser, hashlib, re
+import feedparser, hashlib, re, json, os
 from datetime import datetime, timezone
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urlparse, urlunparse, urlencode
 from urllib.request import Request, urlopen
 
 app = FastAPI(title="DATARA API", description="From raw data to refined intelligence.", version="0.2.0")
@@ -17,7 +17,7 @@ FEEDS = [
 ]
 # Runtime memory only. Configure a database before treating this as durable storage.
 records = {}
-source_status = {}
+source_status = {}\nsearch_cache = {}
 
 def clean(value):
     text = re.sub(r"<[^>]+>", " ", str(value or ""))
@@ -80,6 +80,41 @@ def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,l
     if source: values=[r for r in values if r["source"].lower()==source.lower()]
     values.sort(key=lambda x:x["collected_at"],reverse=True)
     return {"items":values[:limit],"count":len(values)}
+@app.get("/api/search")
+def shared_search(q:str=Query(...,min_length=2),limit:int=Query(10,ge=1,le=20)):
+    # Search the shared collected dataset first; optionally use Google Programmable Search.
+    query=q.lower().strip()
+    terms=[t for t in re.findall(r"[a-z0-9]+",query) if len(t)>2]
+    ranked=[]
+    for r in records.values():
+        text=(r.get("title","")+" "+r.get("summary","")).lower()
+        score=sum(text.count(t) for t in terms)
+        if score: ranked.append((score,r))
+    ranked.sort(key=lambda x:(x[0],x[1].get("quality_score",0)),reverse=True)
+    if ranked:
+        return {"query":q,"results":[r for _,r in ranked[:limit]],"mode":"shared-knowledge","cached":True}
+    cache_key=hashlib.sha256(query.encode()).hexdigest()
+    if cache_key in search_cache:
+        return {"query":q,"results":search_cache[cache_key],"mode":"memory-cache","cached":True}
+    api_key=os.getenv("GOOGLE_CSE_API_KEY"); cse_id=os.getenv("GOOGLE_CSE_ID")
+    if not api_key or not cse_id:
+        return {"query":q,"results":[],"mode":"not-configured","cached":False,"message":"No match in DATARA's current dataset. Google Search integration requires GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID."}
+    params=urlencode({"key":api_key,"cx":cse_id,"q":q,"num":min(limit,10)})
+    req=Request("https://www.googleapis.com/customsearch/v1?"+params,headers={"User-Agent":"DATARA/0.3"})
+    try:
+        with urlopen(req,timeout=10) as response: data=json.loads(response.read().decode())
+        results=[]
+        for entry in data.get("items",[]):
+            url=normalize_url(entry.get("link","")); title=clean(entry.get("title","")); summary=clean(entry.get("snippet",""))
+            if not title or not url: continue
+            item={"id":hashlib.sha256((url or title.lower()).encode()).hexdigest()[:20],"title":title,"summary":summary,"url":url,"source":urlparse(url).netloc,"category":"Web Search","published":"","collected_at":datetime.now(timezone.utc).isoformat(),"quality_score":quality_score(title,summary,url,""),"content_hash":hashlib.sha256((title+summary).encode()).hexdigest(),"tags":["web","search"]}
+            records[item["id"]]=item
+            results.append(item)
+        search_cache[cache_key]=results
+        return {"query":q,"results":results,"mode":"google-search-api","cached":False,"added_to_shared_dataset":len(results)}
+    except Exception as e:
+        return {"query":q,"results":[],"mode":"search-error","cached":False,"error":clean(str(e))[:200]}
+
 @app.get("/api/records/{record_id}")
 def get_record(record_id:str): return records.get(record_id,{"error":"Record not found"})
 @app.get("/api/stats")
