@@ -17,7 +17,8 @@ FEEDS = [
 ]
 # Runtime memory only. Configure a database before treating this as durable storage.
 records = {}
-source_status = {}\nsearch_cache = {}
+source_status = {}
+search_cache = {}
 
 def clean(value):
     text = re.sub(r"<[^>]+>", " ", str(value or ""))
