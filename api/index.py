@@ -143,6 +143,7 @@ def collect():
                 if old is None: added+=1
                 elif old.get("content_hash") != item["content_hash"]: updated+=1
                 records[item["id"]]=item
+            persist_records(items)
         except Exception as e:
             message=clean(str(e))[:240]; source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}; errors.append({"source":source["name"],"error":message})
     return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured()}
