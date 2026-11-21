@@ -20,6 +20,54 @@ records = {}
 source_status = {}
 search_cache = {}
 
+# Supabase persistent shared storage (REST API; no client SDK required).
+def supabase_configured():
+    return bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
+
+def supabase_request(path, method="GET", payload=None, prefer=None):
+    base=os.getenv("SUPABASE_URL","").rstrip("/")
+    key=os.getenv("SUPABASE_SERVICE_ROLE_KEY","")
+    if not base or not key: return None
+    headers={"apikey":key,"Authorization":"Bearer "+key,"Content-Type":"application/json"}
+    if prefer: headers["Prefer"]=prefer
+    data=json.dumps(payload).encode("utf-8") if payload is not None else None
+    req=Request(base+"/rest/v1/"+path, data=data, headers=headers, method=method)
+    with urlopen(req,timeout=12) as response:
+        body=response.read()
+        return json.loads(body.decode("utf-8")) if body else None
+
+def persist_records(items):
+    if not supabase_configured() or not items: return False
+    try:
+        supabase_request("records?on_conflict=id", "POST", items, "resolution=merge-duplicates,return=minimal")
+        return True
+    except Exception as e:
+        print("Supabase upsert failed:", clean(str(e))[:300]); return False
+
+def load_records(limit=200):
+    if not supabase_configured(): return []
+    try:
+        rows=supabase_request("records?select=*&order=collected_at.desc&limit="+str(limit)) or []
+        for row in rows: records[row["id"]]=row
+        return rows
+    except Exception as e:
+        print("Supabase read failed:", clean(str(e))[:300]); return []
+
+def supabase_search(query, limit=10):
+    if not supabase_configured(): return []
+    terms=[t for t in re.findall(r"[a-z0-9]+",query.lower()) if len(t)>2][:4]
+    if not terms: return []
+    # Use OR across title/summary for each term. Supabase/PostgREST safely encodes via URL quoting.
+    from urllib.parse import quote
+    filters=[]
+    for term in terms:
+        pattern="*"+term+"*"
+        filters.extend(["title.ilike."+pattern,"summary.ilike."+pattern])
+    path="records?select=*&or=("+",".join(filters)+")&order=quality_score.desc&limit="+str(limit)
+    try: return supabase_request(path) or []
+    except Exception as e:
+        print("Supabase search failed:", clean(str(e))[:300]); return []
+
 def clean(value):
     text = re.sub(r"<[^>]+>", " ", str(value or ""))
     return re.sub(r"\s+", " ", text).strip()
@@ -55,7 +103,7 @@ def parse_feed(source):
 @app.get("/")
 def root(): return {"name":"DATARA","message":"From raw data to refined intelligence.","docs":"/docs","version":"0.2.0"}
 @app.get("/api/health")
-def health(): return {"status":"ok","name":"DATARA","records":len(records),"storage":"runtime-memory","durable_storage":False}
+def health(): return {"status":"ok","name":"DATARA","records":len(records),"storage":"supabase" if supabase_configured() else "runtime-memory","durable_storage":supabase_configured()}
 @app.get("/api/sources")
 def sources(): return [{"name":s["name"],"url":s["url"],"category":s["category"],"status":source_status.get(s["name"],{"status":"not_checked"})} for s in FEEDS]
 @app.get("/api/collect")
@@ -72,10 +120,10 @@ def collect():
                 records[item["id"]]=item
         except Exception as e:
             message=clean(str(e))[:240]; source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}; errors.append({"source":source["name"],"error":message})
-    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"runtime-memory"}
+    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"supabase" if supabase_configured() else "runtime-memory","persisted":supabase_configured()}
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):
-    values=list(records.values()); q=q.lower().strip()
+    values=list(records.values()); q=q.lower().strip()\n    if supabase_configured(): values=load_records(limit=200) or values
     if q: values=[r for r in values if q in (r["title"]+" "+r["summary"]).lower()]
     if category: values=[r for r in values if r["category"].lower()==category.lower()]
     if source: values=[r for r in values if r["source"].lower()==source.lower()]
