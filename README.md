@@ -23,3 +23,16 @@ Collection is request-triggered. Records are held in process memory and may disa
 
 ## Sources
 Hacker News RSS, NASA news, BBC Technology, arXiv AI, and arXiv Computer Science.
+
+## Shared knowledge search (v0.3)
+- `GET /api/search?q=...` checks the currently collected dataset first.
+- If no dataset match exists, it can call Google Programmable Search when configured.
+- Search results are added to the current runtime dataset and become available to other requests served by the same runtime.
+- This is **not yet durable cross-instance storage**. Serverless instances can have separate memory and restart; persistent shared storage is a next step.
+
+### Optional Google Search setup
+Configure these server-side environment variables in Vercel:
+- `GOOGLE_CSE_API_KEY`
+- `GOOGLE_CSE_ID`
+
+Use Google Programmable Search Engine and its API; DATARA does not scrape Google's pages or access private user browsing history. API availability, quotas, and terms apply.
