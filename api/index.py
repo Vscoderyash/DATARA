@@ -107,6 +107,11 @@ def health():
     db_connected=False
     db_records=None
     db_error=None
+    db_error_message=None
+    db_url_scheme=None
+    raw_url=os.getenv("TURSO_DATABASE_URL","")
+    if raw_url:
+        db_url_scheme=urlparse(raw_url).scheme or "missing-scheme"
     if url_present and token_present:
         try:
             conn=turso_connect()
@@ -117,7 +122,10 @@ def health():
             load_records(limit=200)
         except Exception as e:
             db_error=type(e).__name__
-    return {"status":"ok","name":"DATARA","records":len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"turso_env":{"database_url_present":url_present,"auth_token_present":token_present},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error}
+            message=str(e).replace(os.getenv("TURSO_AUTH_TOKEN",""),"[redacted-token]")
+            message=message.replace(raw_url,"[redacted-database-url]")
+            db_error_message=clean(message)[:240]
+    return {"status":"ok","name":"DATARA","records":len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"turso_env":{"database_url_present":url_present,"auth_token_present":token_present,"database_url_scheme":db_url_scheme},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error,"turso_error_message":db_error_message}
 @app.get("/api/sources")
 def sources(): return [{"name":s["name"],"url":s["url"],"category":s["category"],"status":source_status.get(s["name"],{"status":"not_checked"})} for s in FEEDS]
 @app.get("/api/collect")
