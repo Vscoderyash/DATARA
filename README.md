@@ -19,7 +19,7 @@ Install dependencies with `pip install -r requirements.txt`, then run `uvicorn a
 Import this repository into Vercel. The project uses `api/index.py` as a Python serverless API and `public/` for the static dashboard.
 
 ## Current limitations
-Collection is request-triggered. Records are held in process memory and may disappear when the serverless instance restarts. Scheduled collection and durable storage are not yet configured. Add a database and scheduler for production use.
+Collection is request-triggered. Records are held in process memory when Oracle is not configured and may disappear when the serverless instance restarts. Scheduled collection is not yet configured.
 
 ## Sources
 Hacker News RSS, NASA news, BBC Technology, arXiv AI, and arXiv Computer Science.
@@ -38,31 +38,9 @@ Configure these server-side environment variables in Vercel:
 Use Google Programmable Search Engine and its API; DATARA does not scrape Google's pages or access private user browsing history. API availability, quotas, and terms apply.
 
 
-## Turso persistent shared storage (v0.5)
-
-DATARA supports a shared Turso/libSQL database through Turso's HTTP API. When configured, feed records and Google Search API results are stored in a central database and can be read by separate serverless instances.
-
-### Configure
-1. Create a Turso account and a database.
-2. Copy the database URL and create a database auth token.
-3. In Vercel → DATARA → Settings → Environment Variables, add:
-   - `TURSO_DATABASE_URL`: the database URL (typically starts with `libsql://`).
-   - `TURSO_AUTH_TOKEN`: the database token. Keep it server-side; never commit or expose it in frontend code.
-4. Redeploy.
-
-DATARA creates its `records` table automatically on first use. `/api/collect` upserts collected feed items, `/api/search` persists Google Search API results, and `/api/records`, `/api/stats`, and `/api/chat` load shared records from Turso.
-
-Without these environment variables, DATARA uses temporary runtime memory. Database connection has not been configured until the variables are added and a health check confirms durable storage.
-
-### Limitations
-- Collection is request-triggered; a scheduled collector is not yet implemented.
-- Search uses collected records and optional Google Programmable Search; it does not scrape private user data.
-- Free-tier quotas and storage limits are determined by Turso and may change.
-
-
 ## Oracle Autonomous Database storage (v0.6)
 
-DATARA can also use Oracle Autonomous Database (OCI) as persistent storage. Oracle and Turso are supported as independent storage backends; if both are configured, DATARA writes to both and reads Oracle first, falling back to Turso.
+DATARA can also use Oracle Autonomous Database (OCI) as persistent storage. Oracle is the supported persistent storage backend.
 
 ### Configure Oracle
 1. Create an Oracle Cloud account and an Always Free Autonomous Database, if available in your region/account.
