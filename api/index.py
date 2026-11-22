@@ -20,37 +20,7 @@ records = {}
 source_status = {}
 search_cache = {}
 
-# Turso persistent shared storage (libSQL HTTP API).
-def turso_configured():
-    return bool(os.getenv("TURSO_DATABASE_URL") and os.getenv("TURSO_AUTH_TOKEN"))
-
-def turso_endpoint():
-    raw=os.getenv("TURSO_DATABASE_URL","").strip()
-    if raw.startswith("libsql://"): raw="https://"+raw[len("libsql://"):]
-    return raw.rstrip("/")+"/v2/pipeline"
-
-def turso_value(value):
-    if value is None: return {"type":"null"}
-    if isinstance(value,bool): return {"type":"integer","value":"1" if value else "0"}
-    if isinstance(value,int): return {"type":"integer","value":str(value)}
-    if isinstance(value,float): return {"type":"float","value":str(value)}
-    return {"type":"text","value":str(value)}
-
-def turso_request(statements):
-    if not turso_configured(): return None
-    requests=[{"type":"execute","stmt":{"sql":sql,"args":[turso_value(v) for v in args]}} for sql,args in statements]
-    requests.append({"type":"close"})
-    req=Request(turso_endpoint(),data=json.dumps({"requests":requests}).encode(),headers={"Authorization":"Bearer "+os.getenv("TURSO_AUTH_TOKEN",""),"Content-Type":"application/json"},method="POST")
-    with urlopen(req,timeout=15) as response: data=json.loads(response.read().decode())
-    for result in data.get("results",[]):
-        if result.get("type")=="error": raise RuntimeError(result.get("error",{}).get("message","Turso statement failed"))
-    return data.get("results",[])
-
-def ensure_turso_schema():
-    turso_request([("CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT, url TEXT, source TEXT, category TEXT, published TEXT, collected_at TEXT, quality_score INTEGER, content_hash TEXT, tags_json TEXT)",[])])
-    return True
-
-# Oracle Autonomous Database support (thin driver; wallet optional).
+# Oracle Autonomous Database persistent storage.
 def oracle_configured():
     return bool(os.getenv("ORACLE_USER") and os.getenv("ORACLE_PASSWORD") and os.getenv("ORACLE_DSN"))
 
@@ -77,7 +47,7 @@ def ensure_oracle_schema(conn):
         conn.commit()
     finally: cur.close()
 
-def persist_oracle_records(items):
+def persist_records(items):
     if not oracle_configured() or not items: return False
     try:
         conn=oracle_connect(); ensure_oracle_schema(conn); cur=conn.cursor()
@@ -88,7 +58,7 @@ def persist_oracle_records(items):
     except Exception as e:
         print("Oracle upsert failed:",clean(str(e))[:300]); return False
 
-def load_oracle_records(limit=200):
+def load_records(limit=200):
     if not oracle_configured(): return []
     try:
         conn=oracle_connect(); ensure_oracle_schema(conn); cur=conn.cursor()
@@ -105,53 +75,6 @@ def load_oracle_records(limit=200):
         cur.close(); conn.close(); return rows
     except Exception as e:
         print("Oracle read failed:",clean(str(e))[:300]); return []
-
-def persist_records(items):
-    if not items: return False
-    persisted=False
-    if turso_configured():
-        try:
-            ensure_turso_schema()
-            statements=[]
-            for r in items:
-                statements.append(("INSERT INTO records (id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,summary=excluded.summary,url=excluded.url,source=excluded.source,category=excluded.category,published=excluded.published,collected_at=excluded.collected_at,quality_score=excluded.quality_score,content_hash=excluded.content_hash,tags_json=excluded.tags_json",[r.get("id"),r.get("title"),r.get("summary"),r.get("url"),r.get("source"),r.get("category"),r.get("published"),r.get("collected_at"),r.get("quality_score"),r.get("content_hash"),json.dumps(r.get("tags",[]))]))
-            turso_request(statements); persisted=True
-        except Exception as e: print("Turso upsert failed:",clean(str(e))[:300])
-    if oracle_configured(): persisted=persist_oracle_records(items) or persisted
-    return persisted
-
-def load_records(limit=200):
-    rows=load_oracle_records(limit=limit)
-    if rows: return rows
-    if not turso_configured(): return []
-    try:
-        ensure_turso_schema()
-        results=turso_request([("SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json FROM records ORDER BY collected_at DESC LIMIT ?",[limit])])
-        result=results[0].get("response",{}).get("result",{})
-        cols=[col.get("name") for col in result.get("cols",[])]
-        rows=[]
-        for row in result.get("rows",[]):
-            vals=[v.get("value") if isinstance(v,dict) else v for v in row]
-            item=dict(zip(cols,vals))
-            try: item["quality_score"]=int(item.get("quality_score") or 0)
-            except Exception: item["quality_score"]=0
-            try: item["tags"]=json.loads(item.pop("tags_json") or "[]")
-            except Exception: item["tags"]=[]
-            rows.append(item); records[item["id"]]=item
-        return rows
-    except Exception as e:
-        print("Turso read failed:",clean(str(e))[:300]); return []
-
-def turso_search(query, limit=10):
-    rows=load_records(limit=500)
-    terms=[t for t in re.findall(r"[a-z0-9]+",query.lower()) if len(t)>2][:4]
-    ranked=[]
-    for r in rows:
-        text=(r.get("title","")+" "+r.get("summary","")).lower()
-        score=sum(text.count(t) for t in terms)
-        if score: ranked.append((score,r))
-    ranked.sort(key=lambda x:(x[0],x[1].get("quality_score",0)),reverse=True)
-    return [r for _,r in ranked[:limit]]
 
 def clean(value):
     text = re.sub(r"<[^>]+>", " ", str(value or ""))
@@ -188,7 +111,7 @@ def parse_feed(source):
 @app.get("/")
 def root(): return {"name":"DATARA","message":"From raw data to refined intelligence.","docs":"/docs","version":"0.2.0"}
 @app.get("/api/health")
-def health(): return {"status":"ok","name":"DATARA","records":len(records),"storage":"oracle+turso" if oracle_configured() and turso_configured() else "oracle" if oracle_configured() else "turso" if turso_configured() else "runtime-memory","durable_storage":oracle_configured() or turso_configured(),"oracle_configured":oracle_configured(),"turso_configured":turso_configured()}
+def health(): return {"status":"ok","name":"DATARA","records":len(records),"storage":"oracle" if oracle_configured() else "runtime-memory","durable_storage":oracle_configured(),"oracle_configured":oracle_configured()}
 @app.get("/api/sources")
 def sources(): return [{"name":s["name"],"url":s["url"],"category":s["category"],"status":source_status.get(s["name"],{"status":"not_checked"})} for s in FEEDS]
 @app.get("/api/collect")
@@ -206,11 +129,11 @@ def collect():
             persist_records(items)
         except Exception as e:
             message=clean(str(e))[:240]; source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}; errors.append({"source":source["name"],"error":message})
-    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"oracle+turso" if oracle_configured() and turso_configured() else "oracle" if oracle_configured() else "turso" if turso_configured() else "runtime-memory","persisted":oracle_configured() or turso_configured()}
+    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"oracle" if oracle_configured() else "runtime-memory","persisted":oracle_configured()}
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):
     values=list(records.values()); q=q.lower().strip()
-    if turso_configured(): values=load_records(limit=200) or values
+    if oracle_configured(): values=load_records(limit=200)
     if q: values=[r for r in values if q in (r["title"]+" "+r["summary"]).lower()]
     if category: values=[r for r in values if r["category"].lower()==category.lower()]
     if source: values=[r for r in values if r["source"].lower()==source.lower()]
@@ -258,7 +181,7 @@ def stats():
     by_category={}; by_source={}; scores=[]
     for r in records.values():
         by_category[r["category"]]=by_category.get(r["category"],0)+1; by_source[r["source"]]=by_source.get(r["source"],0)+1; scores.append(r.get("quality_score",0))
-    return {"total":len(records),"categories":by_category,"sources":by_source,"average_quality":round(sum(scores)/len(scores),1) if scores else 0,"last_collected":max((r["collected_at"] for r in records.values()),default=None),"storage":"oracle+turso" if oracle_configured() and turso_configured() else "oracle" if oracle_configured() else "turso" if turso_configured() else "runtime-memory","durable_storage":oracle_configured() or turso_configured()}
+    return {"total":len(records),"categories":by_category,"sources":by_source,"average_quality":round(sum(scores)/len(scores),1) if scores else 0,"last_collected":max((r["collected_at"] for r in records.values()),default=None),"storage":"oracle" if oracle_configured() else "runtime-memory","durable_storage":oracle_configured()}
 class ChatRequest(BaseModel): message:str
 @app.post("/api/chat")
 def chat(body:ChatRequest):
