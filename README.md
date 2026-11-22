@@ -19,7 +19,7 @@ Install dependencies with `pip install -r requirements.txt`, then run `uvicorn a
 Import this repository into Vercel. The project uses `api/index.py` as a Python serverless API and `public/` for the static dashboard.
 
 ## Current limitations
-Collection is request-triggered. Records are held in process memory when Oracle is not configured and may disappear when the serverless instance restarts. Scheduled collection is not yet configured.
+Collection is request-triggered. Records are held in process memory when Turso is not configured and may disappear when the serverless instance restarts. Scheduled collection is not yet configured.
 
 ## Sources
 Hacker News RSS, NASA news, BBC Technology, arXiv AI, and arXiv Computer Science.
