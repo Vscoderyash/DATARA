@@ -101,13 +101,29 @@ def parse_feed(source):
 @app.get("/")
 def root(): return {"name":"DATARA","message":"From raw data to refined intelligence.","docs":"/docs","version":"0.2.0"}
 @app.get("/api/health")
-def health(): return {"status":"ok","name":"DATARA","records":len(records),"storage":"turso" if turso_configured() else "runtime-memory","durable_storage":turso_configured(),"turso_configured":turso_configured()}
+def health():
+    url_present=bool(os.getenv("TURSO_DATABASE_URL"))
+    token_present=bool(os.getenv("TURSO_AUTH_TOKEN"))
+    db_connected=False
+    db_records=None
+    db_error=None
+    if url_present and token_present:
+        try:
+            conn=turso_connect()
+            ensure_turso_schema(conn)
+            db_records=conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+            conn.close()
+            db_connected=True
+            load_records(limit=200)
+        except Exception as e:
+            db_error=type(e).__name__
+    return {"status":"ok","name":"DATARA","records":len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"turso_env":{"database_url_present":url_present,"auth_token_present":token_present},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error}
 @app.get("/api/sources")
 def sources(): return [{"name":s["name"],"url":s["url"],"category":s["category"],"status":source_status.get(s["name"],{"status":"not_checked"})} for s in FEEDS]
 @app.get("/api/collect")
 @app.post("/api/collect")
 def collect():
-    fetched=0; added=0; updated=0; errors=[]
+    fetched=0; added=0; updated=0; errors=[]; persistence_ok=True
     for source in FEEDS:
         try:
             items=parse_feed(source); source_status[source["name"]]={"status":"healthy","checked_at":datetime.now(timezone.utc).isoformat(),"items":len(items)}; fetched+=len(items)
@@ -116,14 +132,14 @@ def collect():
                 if old is None: added+=1
                 elif old.get("content_hash") != item["content_hash"]: updated+=1
                 records[item["id"]]=item
-            persist_records(items)
+            if not persist_records(items): persistence_ok=False
         except Exception as e:
             message=clean(str(e))[:240]; source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}; errors.append({"source":source["name"],"error":message})
-    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured()}
+    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured() and persistence_ok}
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):
+    if turso_configured(): load_records(limit=200)
     values=list(records.values()); q=q.lower().strip()
-    if turso_configured(): values=load_records(limit=200)
     if q: values=[r for r in values if q in (r["title"]+" "+r["summary"]).lower()]
     if category: values=[r for r in values if r["category"].lower()==category.lower()]
     if source: values=[r for r in values if r["source"].lower()==source.lower()]
@@ -132,6 +148,7 @@ def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,l
 @app.get("/api/search")
 def shared_search(q:str=Query(...,min_length=2),limit:int=Query(10,ge=1,le=20)):
     # Search the shared collected dataset first; optionally use Google Programmable Search.
+    if turso_configured(): load_records(limit=200)
     query=q.lower().strip()
     terms=[t for t in re.findall(r"[a-z0-9]+",query) if len(t)>2]
     ranked=[]
@@ -165,9 +182,12 @@ def shared_search(q:str=Query(...,min_length=2),limit:int=Query(10,ge=1,le=20)):
         return {"query":q,"results":[],"mode":"search-error","cached":False,"error":clean(str(e))[:200]}
 
 @app.get("/api/records/{record_id}")
-def get_record(record_id:str): return records.get(record_id,{"error":"Record not found"})
+def get_record(record_id:str):
+    if turso_configured() and record_id not in records: load_records(limit=200)
+    return records.get(record_id,{"error":"Record not found"})
 @app.get("/api/stats")
 def stats():
+    if turso_configured(): load_records(limit=200)
     by_category={}; by_source={}; scores=[]
     for r in records.values():
         by_category[r["category"]]=by_category.get(r["category"],0)+1; by_source[r["source"]]=by_source.get(r["source"],0)+1; scores.append(r.get("quality_score",0))
@@ -175,6 +195,7 @@ def stats():
 class ChatRequest(BaseModel): message:str
 @app.post("/api/chat")
 def chat(body:ChatRequest):
+    if turso_configured(): load_records(limit=200)
     query=body.message.lower().strip(); terms=[t for t in re.findall(r"[a-z0-9]+",query) if len(t)>2]; scored=[]
     for r in records.values():
         text=(r["title"]+" "+r["summary"]).lower(); score=sum(text.count(t) for t in terms)
