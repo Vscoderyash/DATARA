@@ -38,26 +38,19 @@ Configure these server-side environment variables in Vercel:
 Use Google Programmable Search Engine and its API; DATARA does not scrape Google's pages or access private user browsing history. API availability, quotas, and terms apply.
 
 
-## Oracle Autonomous Database storage (v0.6)
+## Turso (libSQL) persistent storage
 
-DATARA can also use Oracle Autonomous Database (OCI) as persistent storage. Oracle is the supported persistent storage backend.
+DATARA uses Turso as its persistent shared database. Without Turso credentials, it falls back to runtime memory and data may disappear when serverless instances restart.
 
-### Configure Oracle
-1. Create an Oracle Cloud account and an Always Free Autonomous Database, if available in your region/account.
-2. Create a database user and note the service DSN, username, and password.
-3. If the database requires a wallet, download its wallet ZIP and encode it as Base64. Configure the wallet values server-side.
-4. In Vercel → DATARA → Settings → Environment Variables, configure:
-   - `ORACLE_USER`
-   - `ORACLE_PASSWORD`
-   - `ORACLE_DSN` (service DSN)
-   - Optional: `ORACLE_WALLET_BASE64`
-   - Optional: `ORACLE_WALLET_PASSWORD`
-5. Redeploy. DATARA creates its `records` table automatically on first connection.
+### Configure Turso
+1. Create a Turso database.
+2. Copy its database URL and generate an auth token.
+3. In Vercel → DATARA → Settings → Environment Variables, add:
+   - `TURSO_DATABASE_URL`
+   - `TURSO_AUTH_TOKEN`
+4. Redeploy. DATARA creates the `records` table automatically.
 
-Never put Oracle credentials or wallet data in frontend code or Git. Oracle connection has not been verified until credentials are configured and `/api/health` reports Oracle as configured.
+Never put database credentials in frontend code or Git. Verify the connection when `/api/health` reports Turso as configured.
 
 ### Storage behavior
-- Feed collection writes to Oracle and/or Turso when configured.
-- Reads prefer Oracle, then Turso, then runtime memory.
-- When both databases are configured, write attempts are made to both; a successful write to either is reported as persisted.
-- This is not a replication guarantee or transactional synchronization between providers.
+Collection writes records to Turso when configured. Reads use the persistent dataset; otherwise the API uses runtime memory. This is shared persistence, not a data warehouse or unlimited storage.
