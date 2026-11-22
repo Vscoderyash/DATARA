@@ -58,3 +58,28 @@ Without these environment variables, DATARA uses temporary runtime memory. Datab
 - Collection is request-triggered; a scheduled collector is not yet implemented.
 - Search uses collected records and optional Google Programmable Search; it does not scrape private user data.
 - Free-tier quotas and storage limits are determined by Turso and may change.
+
+
+## Oracle Autonomous Database storage (v0.6)
+
+DATARA can also use Oracle Autonomous Database (OCI) as persistent storage. Oracle and Turso are supported as independent storage backends; if both are configured, DATARA writes to both and reads Oracle first, falling back to Turso.
+
+### Configure Oracle
+1. Create an Oracle Cloud account and an Always Free Autonomous Database, if available in your region/account.
+2. Create a database user and note the service DSN, username, and password.
+3. If the database requires a wallet, download its wallet ZIP and encode it as Base64. Configure the wallet values server-side.
+4. In Vercel → DATARA → Settings → Environment Variables, configure:
+   - `ORACLE_USER`
+   - `ORACLE_PASSWORD`
+   - `ORACLE_DSN` (service DSN)
+   - Optional: `ORACLE_WALLET_BASE64`
+   - Optional: `ORACLE_WALLET_PASSWORD`
+5. Redeploy. DATARA creates its `records` table automatically on first connection.
+
+Never put Oracle credentials or wallet data in frontend code or Git. Oracle connection has not been verified until credentials are configured and `/api/health` reports Oracle as configured.
+
+### Storage behavior
+- Feed collection writes to Oracle and/or Turso when configured.
+- Reads prefer Oracle, then Turso, then runtime memory.
+- When both databases are configured, write attempts are made to both; a successful write to either is reported as persisted.
+- This is not a replication guarantee or transactional synchronization between providers.
