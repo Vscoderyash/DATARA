@@ -70,6 +70,26 @@ def load_records(limit=200):
     except Exception as e:
         print("Turso read failed:",clean(str(e))[:300]); return []
 
+def search_database(terms, limit=500):
+    if not turso_configured(): return None
+    if not terms: return []
+    conn=None
+    try:
+        conn=turso_connect(); ensure_turso_schema(conn)
+        clauses=["lower(title || ' ' || COALESCE(summary,'')) LIKE ?" for _ in terms]
+        params=["%"+term+"%" for term in terms]
+        rows=conn.execute("SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json FROM records WHERE "+" OR ".join(clauses)+" ORDER BY collected_at DESC LIMIT ?",params+[limit]).fetchall()
+        items=[record_from_row(row) for row in rows]
+        for item in items: records[item["id"]]=item
+        return items
+    except Exception as e:
+        print("Turso search query failed:",clean(str(e))[:240])
+        return None
+    finally:
+        if conn is not None:
+            try: conn.close()
+            except Exception: pass
+
 def clean(value):
     text = re.sub(r"<[^>]+>", " ", str(value or ""))
     return re.sub(r"\s+", " ", text).strip()
@@ -186,9 +206,10 @@ def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,l
 @app.get("/api/search")
 def shared_search(q:str=Query(...,min_length=2),limit:int=Query(10,ge=1,le=20)):
     # Search the shared collected dataset first; optionally use Google Programmable Search.
-    if turso_configured(): load_records(limit=200)
     query=q.lower().strip()
     terms=[t for t in re.findall(r"[a-z0-9]+",query) if len(t)>2]
+    db_results=search_database(terms)
+    if db_results is None and turso_configured(): load_records(limit=200)
     ranked=[]
     for r in records.values():
         text=(r.get("title","")+" "+r.get("summary","")).lower()
@@ -223,7 +244,20 @@ def shared_search(q:str=Query(...,min_length=2),limit:int=Query(10,ge=1,le=20)):
 
 @app.get("/api/records/{record_id}")
 def get_record(record_id:str):
-    if turso_configured() and record_id not in records: load_records(limit=200)
+    if turso_configured():
+        conn=None
+        try:
+            conn=turso_connect(); ensure_turso_schema(conn)
+            row=conn.execute("SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json FROM records WHERE id=?",[record_id]).fetchone()
+            if row:
+                item=record_from_row(row); records[item["id"]]=item
+                return item
+        except Exception as e:
+            print("Turso record lookup failed:",clean(str(e))[:240])
+        finally:
+            if conn is not None:
+                try: conn.close()
+                except Exception: pass
     return records.get(record_id,{"error":"Record not found"})
 @app.get("/api/stats")
 def stats():
@@ -252,8 +286,10 @@ def stats():
 class ChatRequest(BaseModel): message:str
 @app.post("/api/chat")
 def chat(body:ChatRequest):
-    if turso_configured(): load_records(limit=200)
-    query=body.message.lower().strip(); terms=[t for t in re.findall(r"[a-z0-9]+",query) if len(t)>2]; scored=[]
+    query=body.message.lower().strip(); terms=[t for t in re.findall(r"[a-z0-9]+",query) if len(t)>2]
+    db_results=search_database(terms)
+    if db_results is None and turso_configured(): load_records(limit=200)
+    scored=[]
     for r in records.values():
         text=(r["title"]+" "+r["summary"]).lower(); score=sum(text.count(t) for t in terms)
         if score: scored.append((score,r))
