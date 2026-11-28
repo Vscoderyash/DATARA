@@ -51,6 +51,12 @@ def persist_records(items):
     except Exception as e:
         print("Turso upsert failed:",clean(str(e))[:300]); return False
 
+def record_from_row(row):
+    item=dict(zip(["id","title","summary","url","source","category","published","collected_at","quality_score","content_hash","tags_json"],row))
+    try: item["tags"]=json.loads(item.pop("tags_json") or "[]")
+    except Exception: item["tags"]=[]
+    return item
+
 def load_records(limit=200):
     if not turso_configured(): return []
     try:
@@ -58,9 +64,7 @@ def load_records(limit=200):
         rows=conn.execute("SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json FROM records ORDER BY collected_at DESC LIMIT ?",[limit]).fetchall()
         out=[]
         for row in rows:
-            item=dict(zip(["id","title","summary","url","source","category","published","collected_at","quality_score","content_hash","tags_json"],row))
-            try: item["tags"]=json.loads(item.pop("tags_json") or "[]")
-            except Exception: item["tags"]=[]
+            item=record_from_row(row)
             records[item["id"]]=item; out.append(item)
         conn.close(); return out
     except Exception as e:
@@ -125,7 +129,7 @@ def health():
             message=str(e).replace(os.getenv("TURSO_AUTH_TOKEN",""),"[redacted-token]")
             message=message.replace(raw_url,"[redacted-database-url]")
             db_error_message=clean(message)[:240]
-    return {"status":"ok","name":"DATARA","records":len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"turso_env":{"database_url_present":url_present,"auth_token_present":token_present,"database_url_scheme":db_url_scheme},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error,"turso_error_message":db_error_message}
+    return {"status":"ok","name":"DATARA","records":db_records if db_connected and db_records is not None else len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"turso_env":{"database_url_present":url_present,"auth_token_present":token_present,"database_url_scheme":db_url_scheme},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error,"turso_error_message":db_error_message}
 @app.get("/api/sources")
 def sources(): return [{"name":s["name"],"url":s["url"],"category":s["category"],"status":source_status.get(s["name"],{"status":"not_checked"})} for s in FEEDS]
 @app.get("/api/collect")
@@ -146,6 +150,32 @@ def collect():
     return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured() and persistence_ok}
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):
+    if turso_configured():
+        conn=None
+        try:
+            conn=turso_connect(); ensure_turso_schema(conn)
+            clauses=[]; params=[]
+            if q.strip():
+                clauses.append("lower(title || ' ' || COALESCE(summary,'')) LIKE ?")
+                params.append("%"+q.lower().strip()+"%")
+            if category.strip():
+                clauses.append("lower(category)=?")
+                params.append(category.lower().strip())
+            if source.strip():
+                clauses.append("lower(source)=?")
+                params.append(source.lower().strip())
+            where=(" WHERE "+" AND ".join(clauses)) if clauses else ""
+            count=conn.execute("SELECT COUNT(*) FROM records"+where,params).fetchone()[0]
+            rows=conn.execute("SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json FROM records"+where+" ORDER BY collected_at DESC LIMIT ?",params+[limit]).fetchall()
+            items=[record_from_row(row) for row in rows]
+            for item in items: records[item["id"]]=item
+            return {"items":items,"count":count}
+        except Exception as e:
+            print("Turso record query failed:",clean(str(e))[:240])
+        finally:
+            if conn is not None:
+                try: conn.close()
+                except Exception: pass
     if turso_configured(): load_records(limit=200)
     values=list(records.values()); q=q.lower().strip()
     if q: values=[r for r in values if q in (r["title"]+" "+r["summary"]).lower()]
@@ -199,19 +229,26 @@ def get_record(record_id:str):
 def stats():
     db_connected=False
     if turso_configured():
+        conn=None
         try:
-            conn=turso_connect()
-            ensure_turso_schema(conn)
-            conn.execute("SELECT 1").fetchone()
-            conn.close()
+            conn=turso_connect(); ensure_turso_schema(conn)
+            total=conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+            category_rows=conn.execute("SELECT category,COUNT(*) FROM records GROUP BY category").fetchall()
+            source_rows=conn.execute("SELECT source,COUNT(*) FROM records GROUP BY source").fetchall()
+            average=conn.execute("SELECT AVG(COALESCE(quality_score,0)) FROM records").fetchone()[0]
+            last=conn.execute("SELECT MAX(collected_at) FROM records").fetchone()[0]
             db_connected=True
-            load_records(limit=200)
-        except Exception:
-            db_connected=False
+            return {"total":total,"categories":{row[0]:row[1] for row in category_rows},"sources":{row[0]:row[1] for row in source_rows},"average_quality":round(float(average or 0),1),"last_collected":last,"storage":"turso","durable_storage":True}
+        except Exception as e:
+            print("Turso statistics query failed:",clean(str(e))[:240])
+        finally:
+            if conn is not None:
+                try: conn.close()
+                except Exception: pass
     by_category={}; by_source={}; scores=[]
     for r in records.values():
         by_category[r["category"]]=by_category.get(r["category"],0)+1; by_source[r["source"]]=by_source.get(r["source"],0)+1; scores.append(r.get("quality_score",0))
-    return {"total":len(records),"categories":by_category,"sources":by_source,"average_quality":round(sum(scores)/len(scores),1) if scores else 0,"last_collected":max((r["collected_at"] for r in records.values()),default=None),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected}
+    return {"total":len(records),"categories":by_category,"sources":by_source,"average_quality":round(sum(scores)/len(scores),1) if scores else 0,"last_collected":max((r["collected_at"] for r in records.values()),default=None),"storage":"runtime-memory","durable_storage":False}
 class ChatRequest(BaseModel): message:str
 @app.post("/api/chat")
 def chat(body:ChatRequest):
