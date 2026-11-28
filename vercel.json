@@ -1,19 +1,51 @@
 {
   "version": 2,
   "builds": [
-    { "src": "api/index.py", "use": "@vercel/python" },
-    { "src": "api/personal.py", "use": "@vercel/python" },
-    { "src": "public/**", "use": "@vercel/static" }
+    {
+      "src": "api/index.py",
+      "use": "@vercel/python"
+    },
+    {
+      "src": "api/personal.py",
+      "use": "@vercel/python"
+    },
+    {
+      "src": "public/**",
+      "use": "@vercel/static"
+    }
   ],
   "routes": [
-    { "src": "/api/personal/(.*)", "dest": "/api/personal.py" },
-    { "src": "/mcp", "dest": "/api/personal.py" },
-    { "src": "/claude", "dest": "/public/claude.html" },
-    { "src": "/api/(.*)", "dest": "/api/index.py" },
-    { "src": "/(.*)", "dest": "/public/$1" }
+    {
+      "src": "/api/personal/(.*)",
+      "dest": "/api/personal.py"
+    },
+    {
+      "src": "/mcp",
+      "dest": "/api/personal.py"
+    },
+    {
+      "src": "/claude",
+      "dest": "/public/claude.html"
+    },
+    {
+      "src": "/api/(.*)",
+      "dest": "/api/index.py"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/public/$1"
+    }
   ],
-  "crons": [
-    { "path": "/api/cron/collect", "schedule": "30 9 * * *" },
-    { "path": "/api/personal/cron", "schedule": "0 3 * * *" }
-  ]
+  "schedules": {
+    "legacy-shared-collector": {
+      "schedule": "30 9 * * *",
+      "path": "/api/cron/collect",
+      "requestMethod": "GET"
+    },
+    "personal-knowledge-collector": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/personal/cron",
+      "requestMethod": "GET"
+    }
+  }
 }
