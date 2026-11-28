@@ -1,65 +1,56 @@
 # DATARA
 
-**From raw data to refined intelligence.**
+From raw data to refined intelligence.
 
-DATARA is a public-information discovery dashboard and API. It collects selected public RSS feeds, cleans and normalizes entries, removes duplicates by stable IDs, assigns source categories, calculates a metadata completeness score, and stores records in Turso (libSQL).
+DATARA is a personal knowledge engine and API. Each account receives an independent API key and an isolated knowledge index. The collector imports approved public RSS feeds, normalizes and deduplicates entries, and stores the resulting records under that account.
 
 ## Live application
+- Main dashboard: https://datara-xi.vercel.app/
+- Personal API and Claude setup: https://datara-xi.vercel.app/claude
+- API documentation: /docs
+- Health: /api/health
+- MCP endpoint: /mcp
 
-- Dashboard: deployed from the `main` branch on Vercel.
-- API health: `/api/health`
-- Interactive API documentation: `/docs`
+## Personal architecture
+- POST /api/personal/register creates a personal API identity and returns its key once.
+- Personal records are partitioned by user_id in Turso.
+- API keys are stored as SHA-256 hashes; the original key is only returned at creation or rotation.
+- Personal endpoints require Authorization: Bearer YOUR_DATARA_API_KEY.
+- Claude Desktop connects through MCP and can call search_knowledge, get_latest_data and get_knowledge_stats.
+- This is retrieval-based personal knowledge, not fine-tuning or automatic retraining of Claude.
 
-## Current capabilities
-
-- Responsive dashboard with dataset search, category/source filters, collection controls, and source health monitoring.
-- Public RSS collection from Hacker News, NASA News, BBC Technology, arXiv AI, and arXiv Computer Science.
-- Normalized records with title, summary, source, category, publication date, canonical URL, content hash, tags, and quality score.
-- Persistent shared storage through Turso.
-- Dataset search and ranked keyword-based question retrieval.
-- Optional Google Programmable Search integration when server-side credentials are configured.
-- API endpoints for health, sources, collection, records, search, statistics, record lookup, and dataset Q&A.
-
-## API
-
+## Personal API
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/api/health` | API and Turso connection diagnostics |
-| GET | `/api/sources` | Configured feeds and their latest status |
-| GET / POST | `/api/collect` | Fetch, normalize, deduplicate, and store feed entries |
-| GET | `/api/records?q=&category=&source=&limit=` | Search and filter stored records |
-| GET | `/api/records/{record_id}` | Retrieve one record |
-| GET | `/api/search?q=&limit=` | Search the dataset, then optionally Google Programmable Search |
-| GET | `/api/stats` | Record totals, category/source counts, and quality score |
-| POST | `/api/chat` | Keyword-based retrieval over the collected dataset |
+| POST | /api/personal/register | Create a personal API identity |
+| GET | /api/personal/me | Read account details |
+| POST | /api/personal/rotate-key | Revoke the old key and issue a new one |
+| POST | /api/personal/collect | Collect configured feeds into the caller's private index |
+| GET | /api/personal/records | List/search personal records |
+| POST | /api/personal/search | Search the personal index |
+| GET | /api/personal/sources | Per-user source health |
+| GET | /api/personal/stats | Personal index statistics |
+| GET | /api/personal/cron | Scheduled background collection; requires CRON_SECRET |
+| POST | /mcp | MCP JSON-RPC tools for Claude Desktop |
 
-## Deployment and storage
+## Storage and environment
+Required Vercel production variables:
+- TURSO_DATABASE_URL
+- TURSO_AUTH_TOKEN
+- CRON_SECRET
 
-The project uses `api/index.py` as a FastAPI serverless function and `public/index.html` as the dashboard.
+Personal tables are created automatically. Verify /api/health and confirm turso_connected is true and durable_storage is true.
 
-Set these environment variables in Vercel (server-side only):
+## Collection cadence and hosting limits
+The current Vercel project is on the Hobby plan. Vercel Hobby cron supports daily scheduling, not frequent continuous polling. The project therefore configures a daily scheduled collection pass and offers manual collection. Frequent always-on collection requires a continuously running worker or a plan/platform that supports more frequent scheduled execution. A browser tab does not keep a serverless function alive.
 
-- `TURSO_DATABASE_URL`
-- `TURSO_AUTH_TOKEN`
+The collector currently has 25 configured public RSS feeds. This is an initial curated registry, not a claim that 100 sources are already operational. Add sources only after checking feed health, terms, rate limits and quality. The collector stores feed metadata and summaries, not unrestricted copies of entire publisher sites.
 
-Optional wider-web search:
+## Claude Desktop
+Open /claude for setup instructions. The MCP server exposes search_knowledge, get_latest_data and get_knowledge_stats. Use mcp-remote with the personal API key as an Authorization header. Keep the key private.
 
-- `GOOGLE_CSE_API_KEY`
-- `GOOGLE_CSE_ID`
-
-Never commit credentials or expose them in frontend JavaScript. The API creates its `records` table automatically. Check `/api/health` and confirm `turso_connected: true`, `storage: "turso"`, and `durable_storage: true`.
-
-## Important limitations
-
-- Collection is request-triggered. A user or external scheduler must call `POST /api/collect`; continuous background collection is not enabled by this repository alone.
-- The included chat endpoint uses keyword matching and ranking. It is not an LLM and does not generate independent analysis.
-- Wider web search requires a Google Programmable Search Engine and API credentials, with applicable quotas and terms.
-- DATARA indexes selected public sources; it does not crawl the entire internet, collect private user browsing history, or guarantee completeness or accuracy.
-- Verify important claims against the original publisher and respect source terms and copyright.
+## Legacy shared dataset
+The original shared dashboard and API remain available for backward compatibility. The new personal endpoints do not read or expose the legacy shared records.
 
 ## Local development
-
-```bash
-pip install -r requirements.txt
-uvicorn api.index:app --reload
-```
+Install requirements with pip install -r requirements.txt, then run uvicorn api.index:app --reload for the legacy dashboard. The personal API is a separate FastAPI app in api/personal.py.
