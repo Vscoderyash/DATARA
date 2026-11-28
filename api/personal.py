@@ -170,6 +170,29 @@ def search_user(uid,query,limit=8):
     keys=["id","title","summary","url","source","category","published","collected_at","quality_score"]
     return [dict(zip(keys,r)) for r in rows]
 
+@app.get("/api/personal/health")
+def personal_health():
+    configured = bool(os.getenv("TURSO_DATABASE_URL") and os.getenv("TURSO_AUTH_TOKEN"))
+    result = {"status": "ok", "name": "DATARA Personal API", "durable_storage": False,
+              "storage_configured": configured, "configured_feed_streams": len(SOURCES),
+              "publisher_rss_feeds": 25, "google_news_topic_feeds": len(GOOGLE_NEWS_TOPICS),
+              "background_schedule": "every 15 minutes", "active_tab_collection": "every 60 seconds"}
+    if not configured:
+        result["storage"] = "not_configured"
+        return JSONResponse(status_code=503, content=result)
+    try:
+        c = db()
+        result["accounts"] = c.execute("SELECT COUNT(*) FROM datara_accounts").fetchone()[0]
+        result["personal_records"] = c.execute("SELECT COUNT(*) FROM datara_personal_records").fetchone()[0]
+        c.close()
+        result["durable_storage"] = True
+        result["storage"] = "turso"
+        return result
+    except Exception as exc:
+        result["storage"] = "error"
+        result["storage_error"] = clean(exc)[:180]
+        return JSONResponse(status_code=503, content=result)
+
 @app.get("/")
 def root():
     return {"name":"DATARA Personal API","status":"ok","setup":"/claude","mcp":"/mcp"}
