@@ -47,5 +47,12 @@
       "path": "/api/personal/cron",
       "requestMethod": "GET"
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/docs",
+      "destination": "/api/docs",
+      "permanent": false
+    }
+  ]
 }
