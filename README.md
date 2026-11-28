@@ -42,9 +42,9 @@ Required Vercel production variables:
 Personal tables are created automatically. Verify /api/health and confirm turso_connected is true and durable_storage is true.
 
 ## Collection cadence and hosting limits
-The current Vercel project is on the Hobby plan. Vercel Hobby cron supports daily scheduling, not frequent continuous polling. The project therefore configures a daily scheduled collection pass and offers manual collection. Frequent always-on collection requires a continuously running worker or a plan/platform that supports more frequent scheduled execution. A browser tab does not keep a serverless function alive.
+The project uses Vercel Schedules (Beta), available on Hobby, with a 15-minute recurring schedule and up to a 15-minute timing jitter. The scheduled collector continues when no browser is open. While a user is signed in to the personal page and the tab is visible, the page also requests one five-feed batch every 60 seconds. This is frequent scheduled and active-tab collection, not a permanently running worker or true real-time streaming; serverless functions still start per request.
 
-The collector currently has 25 configured public RSS feeds. This is an initial curated registry, not a claim that 100 sources are already operational. Add sources only after checking feed health, terms, rate limits and quality. The collector stores feed metadata and summaries, not unrestricted copies of entire publisher sites.
+The registry contains 105 feed streams: 25 curated publisher/research RSS feeds plus 80 Google News RSS topic searches. The Google News streams are topic queries, not 80 separate publishers and not full Google Search access. Each collection request processes only five feeds to stay within serverless execution limits. For one active user, the visible tab can cycle the registry in roughly 21 minutes if requests succeed; the scheduled background pass alone cycles it more slowly. Feed health is tracked per user. The collector stores feed metadata and summaries, not unrestricted copies of entire publisher sites.
 
 ## Claude Desktop
 Open /claude for setup instructions. The MCP server exposes search_knowledge, get_latest_data and get_knowledge_stats. Use mcp-remote with the personal API key as an Authorization header. Keep the key private.
