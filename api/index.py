@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import feedparser, hashlib, re, json, os
 from datetime import datetime, timezone
+import time
 from urllib.parse import urlparse, urlunparse, urlencode
 from urllib.request import Request, urlopen
 
@@ -19,6 +20,8 @@ FEEDS = [
 records = {}
 source_status = {}
 search_cache = {}
+chat_feed_cursor = 0
+last_chat_collection_at = 0.0
 
 # Turso (libSQL) persistent shared storage.
 def turso_configured():
@@ -109,9 +112,9 @@ def quality_score(title, summary, url, published):
     if published: score += 20
     return score
 
-def parse_feed(source):
+def parse_feed(source, timeout=12):
     req = Request(source["url"], headers={"User-Agent":"DATARA/0.2 (+public research feed collector)"})
-    with urlopen(req, timeout=12) as response: raw = response.read(2_000_000)
+    with urlopen(req, timeout=timeout) as response: raw = response.read(2_000_000)
     parsed = feedparser.parse(raw); out=[]; now=datetime.now(timezone.utc).isoformat()
     for entry in parsed.entries[:60]:
         url=normalize_url(entry.get("link","")); title=clean(entry.get("title",""))
@@ -121,6 +124,27 @@ def parse_feed(source):
         published=entry.get("published",entry.get("updated",""))
         out.append({"id":key,"title":title,"summary":summary,"url":url,"source":source["name"],"category":source["category"],"published":published,"collected_at":now,"quality_score":quality_score(title,summary,url,published),"content_hash":hashlib.sha256((title+summary).encode("utf-8")).hexdigest(),"tags":[source["category"].lower()]})
     return out
+
+def collect_one_chat_feed():
+    """Refresh one approved public RSS source during chat, with a per-instance cooldown."""
+    global chat_feed_cursor, last_chat_collection_at
+    now=time.time()
+    if now-last_chat_collection_at < 20:
+        return {"attempted":False,"reason":"cooldown","source":None,"fetched":0,"persisted":False}
+    source=FEEDS[chat_feed_cursor % len(FEEDS)]
+    chat_feed_cursor=(chat_feed_cursor+1) % len(FEEDS)
+    last_chat_collection_at=now
+    try:
+        items=parse_feed(source,timeout=8)
+        for item in items:
+            records[item["id"]]=item
+        saved=persist_records(items) if items else bool(turso_configured())
+        source_status[source["name"]]={"status":"healthy","checked_at":datetime.now(timezone.utc).isoformat(),"items":len(items)}
+        return {"attempted":True,"reason":"refreshed","source":source["name"],"fetched":len(items),"persisted":saved}
+    except Exception as e:
+        message=clean(str(e))[:200]
+        source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}
+        return {"attempted":True,"reason":"source_error","source":source["name"],"fetched":0,"persisted":False,"error":message}
 
 @app.get("/")
 def root(): return {"name":"DATARA","message":"From raw data to refined intelligence.","docs":"/docs","version":"0.2.0"}
@@ -283,10 +307,14 @@ def stats():
     for r in records.values():
         by_category[r["category"]]=by_category.get(r["category"],0)+1; by_source[r["source"]]=by_source.get(r["source"],0)+1; scores.append(r.get("quality_score",0))
     return {"total":len(records),"categories":by_category,"sources":by_source,"average_quality":round(sum(scores)/len(scores),1) if scores else 0,"last_collected":max((r["collected_at"] for r in records.values()),default=None),"storage":"runtime-memory","durable_storage":False}
-class ChatRequest(BaseModel): message:str
+class ChatRequest(BaseModel):
+    message:str
+    collect_live:bool=True
+
 @app.post("/api/chat")
 def chat(body:ChatRequest):
     query=body.message.lower().strip(); terms=[t for t in re.findall(r"[a-z0-9]+",query) if len(t)>2]
+    collection=collect_one_chat_feed() if body.collect_live and terms else {"attempted":False,"reason":"disabled_or_empty_query","source":None,"fetched":0,"persisted":False}
     db_results=search_database(terms)
     if db_results is None and turso_configured(): load_records(limit=200)
     scored=[]
@@ -295,4 +323,6 @@ def chat(body:ChatRequest):
         if score: scored.append((score,r))
     scored.sort(key=lambda x:(x[0],x[1].get("quality_score",0)),reverse=True); matches=[r for _,r in scored[:5]]
     answer="Here are the most relevant records from DATARA's collected dataset:" if matches else "No matching records were found in the currently collected dataset. Try collecting data or different keywords."
-    return {"answer":answer,"results":matches,"matched":len(matches),"note":"Keyword retrieval, ranked by keyword matches and record quality. This is not an AI-generated analysis."}
+    if collection.get("reason")=="refreshed" and collection.get("fetched"):
+        answer=("I refreshed "+str(collection["source"])+" and searched DATARA's shared dataset. "+answer)
+    return {"answer":answer,"results":matches,"matched":len(matches),"collection":collection,"note":"Keyword retrieval, ranked by keyword matches and record quality. During chat, DATARA refreshes one approved public RSS feed at a time (20-second per-instance cooldown) and saves collected records to the shared database when available. This is not an AI-generated analysis."}
