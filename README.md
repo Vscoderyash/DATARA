@@ -2,55 +2,64 @@
 
 **From raw data to refined intelligence.**
 
-DATARA is a lightweight data collection and discovery dashboard that fetches public RSS feeds, normalizes records, categorizes them, and exposes search/statistics/chat endpoints.
+DATARA is a public-information discovery dashboard and API. It collects selected public RSS feeds, cleans and normalizes entries, removes duplicates by stable IDs, assigns source categories, calculates a metadata completeness score, and stores records in Turso (libSQL).
+
+## Live application
+
+- Dashboard: deployed from the `main` branch on Vercel.
+- API health: `/api/health`
+- Interactive API documentation: `/docs`
+
+## Current capabilities
+
+- Responsive dashboard with dataset search, category/source filters, collection controls, and source health monitoring.
+- Public RSS collection from Hacker News, NASA News, BBC Technology, arXiv AI, and arXiv Computer Science.
+- Normalized records with title, summary, source, category, publication date, canonical URL, content hash, tags, and quality score.
+- Persistent shared storage through Turso.
+- Dataset search and ranked keyword-based question retrieval.
+- Optional Google Programmable Search integration when server-side credentials are configured.
+- API endpoints for health, sources, collection, records, search, statistics, record lookup, and dataset Q&A.
 
 ## API
-- `GET /api/health`
-- `GET /api/sources`
-- `GET /api/collect` or `POST /api/collect`
-- `GET /api/records?q=&category=&source=&limit=`
-- `GET /api/stats`
-- `POST /api/chat` with `{ "message": "..." }`
 
-## Run locally
-Install dependencies with `pip install -r requirements.txt`, then run `uvicorn api.index:app --reload`.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/health` | API and Turso connection diagnostics |
+| GET | `/api/sources` | Configured feeds and their latest status |
+| GET / POST | `/api/collect` | Fetch, normalize, deduplicate, and store feed entries |
+| GET | `/api/records?q=&category=&source=&limit=` | Search and filter stored records |
+| GET | `/api/records/{record_id}` | Retrieve one record |
+| GET | `/api/search?q=&limit=` | Search the dataset, then optionally Google Programmable Search |
+| GET | `/api/stats` | Record totals, category/source counts, and quality score |
+| POST | `/api/chat` | Keyword-based retrieval over the collected dataset |
 
-## Deploy
-Import this repository into Vercel. The project uses `api/index.py` as a Python serverless API and `public/` for the static dashboard.
+## Deployment and storage
 
-## Current limitations
-Collection is request-triggered. Records are held in process memory when Turso is not configured and may disappear when the serverless instance restarts. Scheduled collection is not yet configured.
+The project uses `api/index.py` as a FastAPI serverless function and `public/index.html` as the dashboard.
 
-## Sources
-Hacker News RSS, NASA news, BBC Technology, arXiv AI, and arXiv Computer Science.
+Set these environment variables in Vercel (server-side only):
 
-## Shared knowledge search (v0.3)
-- `GET /api/search?q=...` checks the currently collected dataset first.
-- If no dataset match exists, it can call Google Programmable Search when configured.
-- Search results are added to the current runtime dataset and become available to other requests served by the same runtime.
-- This is **not yet durable cross-instance storage**. Serverless instances can have separate memory and restart; persistent shared storage is a next step.
+- `TURSO_DATABASE_URL`
+- `TURSO_AUTH_TOKEN`
 
-### Optional Google Search setup
-Configure these server-side environment variables in Vercel:
+Optional wider-web search:
+
 - `GOOGLE_CSE_API_KEY`
 - `GOOGLE_CSE_ID`
 
-Use Google Programmable Search Engine and its API; DATARA does not scrape Google's pages or access private user browsing history. API availability, quotas, and terms apply.
+Never commit credentials or expose them in frontend JavaScript. The API creates its `records` table automatically. Check `/api/health` and confirm `turso_connected: true`, `storage: "turso"`, and `durable_storage: true`.
 
+## Important limitations
 
-## Turso (libSQL) persistent storage
+- Collection is request-triggered. A user or external scheduler must call `POST /api/collect`; continuous background collection is not enabled by this repository alone.
+- The included chat endpoint uses keyword matching and ranking. It is not an LLM and does not generate independent analysis.
+- Wider web search requires a Google Programmable Search Engine and API credentials, with applicable quotas and terms.
+- DATARA indexes selected public sources; it does not crawl the entire internet, collect private user browsing history, or guarantee completeness or accuracy.
+- Verify important claims against the original publisher and respect source terms and copyright.
 
-DATARA uses Turso as its persistent shared database. Without Turso credentials, it falls back to runtime memory and data may disappear when serverless instances restart.
+## Local development
 
-### Configure Turso
-1. Create a Turso database.
-2. Copy its database URL and generate an auth token.
-3. In Vercel → DATARA → Settings → Environment Variables, add:
-   - `TURSO_DATABASE_URL`
-   - `TURSO_AUTH_TOKEN`
-4. Redeploy. DATARA creates the `records` table automatically.
-
-Never put database credentials in frontend code or Git. Verify the connection when `/api/health` reports Turso as configured.
-
-### Storage behavior
-Collection writes records to Turso when configured. Reads use the persistent dataset; otherwise the API uses runtime memory. This is shared persistence, not a data warehouse or unlimited storage.
+```bash
+pip install -r requirements.txt
+uvicorn api.index:app --reload
+```
