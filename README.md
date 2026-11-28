@@ -23,6 +23,7 @@ DATARA is a personal knowledge engine and API. Each account receives an independ
 | Method | Endpoint | Purpose |
 |---|---|---|
 | POST | /api/personal/register | Create a personal API identity |
+| GET | /api/personal/health | Check personal storage and collector configuration |
 | GET | /api/personal/me | Read account details |
 | POST | /api/personal/rotate-key | Revoke the old key and issue a new one |
 | POST | /api/personal/collect | Collect configured feeds into the caller's private index |
