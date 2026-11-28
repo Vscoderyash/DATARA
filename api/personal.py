@@ -1,0 +1,295 @@
+import hashlib, json, os, secrets
+from datetime import datetime, timezone
+from urllib.request import Request, urlopen
+from urllib.parse import urlsplit, urlunsplit
+import re
+import feedparser
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+app = FastAPI(title="DATARA Personal Knowledge API", version="1.0.0")
+SOURCES = [
+ {"name":"Hacker News","url":"https://hnrss.org/frontpage","category":"Technology"},
+ {"name":"NASA News","url":"https://www.nasa.gov/feed/","category":"Science"},
+ {"name":"BBC Technology","url":"https://feeds.bbci.co.uk/news/technology/rss.xml","category":"Technology"},
+ {"name":"BBC Science","url":"https://feeds.bbci.co.uk/news/science_and_environment/rss.xml","category":"Science"},
+ {"name":"arXiv AI","url":"https://export.arxiv.org/rss/cs.AI","category":"Research"},
+ {"name":"arXiv Machine Learning","url":"https://export.arxiv.org/rss/cs.LG","category":"Research"},
+ {"name":"arXiv Computer Vision","url":"https://export.arxiv.org/rss/cs.CV","category":"Research"},
+ {"name":"arXiv NLP","url":"https://export.arxiv.org/rss/cs.CL","category":"Research"},
+ {"name":"arXiv Robotics","url":"https://export.arxiv.org/rss/cs.RO","category":"Research"},
+ {"name":"MIT News","url":"https://news.mit.edu/rss/feed","category":"Science"},
+ {"name":"Stanford News","url":"https://news.stanford.edu/feed/","category":"Research"},
+ {"name":"Google Research","url":"https://research.google/blog/rss/","category":"Research"},
+ {"name":"Microsoft Research","url":"https://www.microsoft.com/en-us/research/feed/","category":"Research"},
+ {"name":"OpenAI News","url":"https://openai.com/news/rss.xml","category":"AI"},
+ {"name":"The Verge","url":"https://www.theverge.com/rss/index.xml","category":"Technology"},
+ {"name":"TechCrunch","url":"https://techcrunch.com/feed/","category":"Technology"},
+ {"name":"Wired","url":"https://www.wired.com/feed/rss","category":"Technology"},
+ {"name":"Nature News","url":"https://www.nature.com/subjects/scientific-community.rss","category":"Science"},
+ {"name":"ScienceDaily","url":"https://www.sciencedaily.com/rss/all.xml","category":"Science"},
+ {"name":"The Guardian Technology","url":"https://www.theguardian.com/technology/rss","category":"Technology"},
+ {"name":"The Guardian Science","url":"https://www.theguardian.com/science/rss","category":"Science"},
+ {"name":"ESA Space Science","url":"https://www.esa.int/rssfeed/Our_Activities/Space_Science","category":"Science"},
+ {"name":"WHO News","url":"https://www.who.int/rss-feeds/news-english.xml","category":"Health"},
+ {"name":"World Bank News","url":"https://www.worldbank.org/en/news/all?format=rss","category":"World"},
+ {"name":"UN News","url":"https://news.un.org/feed/subscribe/en/news/all/rss.xml","category":"World"}
+]
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+def clean(value):
+    return re.sub(r"\s+"," ",re.sub(r"<[^>]+>"," ",str(value or ""))).strip()
+
+def db():
+    if not (os.getenv("TURSO_DATABASE_URL") and os.getenv("TURSO_AUTH_TOKEN")):
+        raise HTTPException(503,"Personal storage is unavailable. Configure TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.")
+    import libsql
+    c=libsql.connect(os.getenv("TURSO_DATABASE_URL"),auth_token=os.getenv("TURSO_AUTH_TOKEN"))
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_accounts(
+      user_id TEXT PRIMARY KEY,api_key_hash TEXT UNIQUE NOT NULL,key_prefix TEXT NOT NULL,
+      created_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_records(
+      user_id TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,summary TEXT,url TEXT,
+      source TEXT,category TEXT,published TEXT,collected_at TEXT,quality_score INTEGER,
+      content_hash TEXT,tags_json TEXT,PRIMARY KEY(user_id,id))""")
+    c.execute("CREATE INDEX IF NOT EXISTS datara_personal_user_date ON datara_personal_records(user_id,collected_at)")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_sources(
+      user_id TEXT NOT NULL,source_name TEXT NOT NULL,status TEXT NOT NULL,checked_at TEXT NOT NULL,
+      item_count INTEGER NOT NULL DEFAULT 0,error TEXT,PRIMARY KEY(user_id,source_name))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_state(
+      user_id TEXT PRIMARY KEY,next_source INTEGER NOT NULL DEFAULT 0,last_collected TEXT)""")
+    c.execute("CREATE TABLE IF NOT EXISTS datara_personal_cursor(id INTEGER PRIMARY KEY CHECK(id=1),last_user_id TEXT NOT NULL DEFAULT '')")
+    c.execute("INSERT OR IGNORE INTO datara_personal_cursor(id,last_user_id) VALUES(1,'')")
+    c.commit()
+    return c
+
+def user_from_header(authorization):
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401,"Use Authorization: Bearer YOUR_DATARA_API_KEY")
+    token=authorization[7:].strip()
+    if not token.startswith("dtr_") or len(token)>200:
+        raise HTTPException(401,"Invalid DATARA API key")
+    c=db()
+    row=c.execute("SELECT user_id FROM datara_accounts WHERE api_key_hash=? AND active=1",
+                  [hashlib.sha256(token.encode()).hexdigest()]).fetchone()
+    c.close()
+    if not row:
+        raise HTTPException(401,"Invalid or revoked DATARA API key")
+    return row[0]
+
+def parse_feed(source):
+    req=Request(source["url"],headers={"User-Agent":"DATARA/1.0 public-feed-indexer"})
+    with urlopen(req,timeout=7) as response:
+        parsed=feedparser.parse(response.read(1200000))
+    items=[]
+    for entry in parsed.entries[:30]:
+        title=clean(entry.get("title"))
+        link=str(entry.get("link","")).strip()
+        try:
+            p=urlsplit(link)
+            if p.scheme not in ("http","https") or not p.netloc: continue
+            link=urlunsplit((p.scheme.lower(),p.netloc.lower(),p.path.rstrip("/"),p.query,""))
+        except Exception:
+            continue
+        if not title: continue
+        summary=clean(entry.get("summary",entry.get("description","")))[:1600]
+        published=clean(entry.get("published",entry.get("updated","")))[:120]
+        items.append({"id":hashlib.sha256(link.encode()).hexdigest()[:32],"title":title,
+          "summary":summary,"url":link,"source":source["name"],"category":source["category"],
+          "published":published,"collected_at":now(),
+          "quality_score":(30 if len(title)>12 else 10)+(30 if len(summary)>80 else 5)+20+(20 if published else 0),
+          "content_hash":hashlib.sha256((title+summary).encode()).hexdigest(),
+          "tags_json":json.dumps([source["category"].lower()])})
+    return items
+
+def collect_for_user(uid,count=5):
+    c=db()
+    state=c.execute("SELECT next_source FROM datara_personal_state WHERE user_id=?",[uid]).fetchone()
+    start=int(state[0]) if state else 0
+    fetched=0; added=0; errors=[]
+    for offset in range(min(count,len(SOURCES))):
+        source=SOURCES[(start+offset)%len(SOURCES)]
+        try:
+            items=parse_feed(source)
+            before=c.execute("SELECT COUNT(*) FROM datara_personal_records WHERE user_id=? AND source=?",
+                             [uid,source["name"]]).fetchone()[0]
+            for r in items:
+                c.execute("""INSERT INTO datara_personal_records
+                 (user_id,id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                 ON CONFLICT(user_id,id) DO UPDATE SET title=excluded.title,summary=excluded.summary,
+                 category=excluded.category,published=excluded.published,collected_at=excluded.collected_at,
+                 quality_score=excluded.quality_score,content_hash=excluded.content_hash,tags_json=excluded.tags_json""",
+                 [uid,r["id"],r["title"],r["summary"],r["url"],r["source"],r["category"],r["published"],
+                  r["collected_at"],r["quality_score"],r["content_hash"],r["tags_json"]])
+            fetched+=len(items); added+=max(0,len(items)-before)
+            c.execute("""INSERT INTO datara_personal_sources(user_id,source_name,status,checked_at,item_count,error)
+              VALUES(?,?, 'healthy', ?, ?, NULL) ON CONFLICT(user_id,source_name) DO UPDATE SET
+              status='healthy',checked_at=excluded.checked_at,item_count=excluded.item_count,error=NULL""",
+              [uid,source["name"],now(),len(items)])
+        except Exception as exc:
+            msg=clean(exc)[:180]; errors.append({"source":source["name"],"error":msg})
+            c.execute("""INSERT INTO datara_personal_sources(user_id,source_name,status,checked_at,item_count,error)
+              VALUES(?,?, 'error', ?, 0, ?) ON CONFLICT(user_id,source_name) DO UPDATE SET
+              status='error',checked_at=excluded.checked_at,error=excluded.error""",
+              [uid,source["name"],now(),msg])
+    nxt=(start+min(count,len(SOURCES)))%len(SOURCES)
+    c.execute("""INSERT INTO datara_personal_state(user_id,next_source,last_collected) VALUES(?,?,?)
+      ON CONFLICT(user_id) DO UPDATE SET next_source=excluded.next_source,last_collected=excluded.last_collected""",
+      [uid,nxt,now()])
+    c.commit()
+    total=c.execute("SELECT COUNT(*) FROM datara_personal_records WHERE user_id=?",[uid]).fetchone()[0]
+    c.close()
+    return {"sources_attempted":min(count,len(SOURCES)),"fetched":fetched,"new_estimate":added,
+            "total_personal_records":total,"errors":errors,"collected_at":now()}
+
+def search_user(uid,query,limit=8):
+    terms=[x.lower() for x in re.findall(r"[a-z0-9]+",query) if len(x)>2]
+    if not terms: return []
+    c=db(); clauses=[]; args=[uid]
+    for term in terms:
+        clauses.append("(lower(title) LIKE ? OR lower(COALESCE(summary,'')) LIKE ? OR lower(COALESCE(tags_json,'')) LIKE ?)")
+        args.extend(["%"+term+"%"]*3)
+    args.append(limit)
+    rows=c.execute("""SELECT id,title,summary,url,source,category,published,collected_at,quality_score
+      FROM datara_personal_records WHERE user_id=? AND ("""+ " OR ".join(clauses) + """)
+      ORDER BY collected_at DESC,quality_score DESC LIMIT ?""",args).fetchall()
+    c.close()
+    keys=["id","title","summary","url","source","category","published","collected_at","quality_score"]
+    return [dict(zip(keys,r)) for r in rows]
+
+@app.get("/")
+def root():
+    return {"name":"DATARA Personal API","status":"ok","setup":"/claude","mcp":"/mcp"}
+
+@app.post("/api/personal/register")
+def register():
+    token="dtr_"+secrets.token_urlsafe(36); uid="usr_"+secrets.token_hex(12)
+    c=db()
+    c.execute("INSERT INTO datara_accounts(user_id,api_key_hash,key_prefix,created_at,active) VALUES(?,?,?,?,1)",
+      [uid,hashlib.sha256(token.encode()).hexdigest(),token[:12],now()])
+    c.execute("INSERT INTO datara_personal_state(user_id,next_source,last_collected) VALUES(?,0,NULL)",[uid])
+    c.commit(); c.close()
+    return {"user_id":uid,"api_key":token,"key_prefix":token[:12],
+      "message":"Copy this key now. Only its hash is stored; the original cannot be displayed again."}
+
+@app.get("/api/personal/me")
+def me(authorization:str=Header(default="")):
+    uid=user_from_header(authorization); c=db()
+    row=c.execute("SELECT created_at,key_prefix FROM datara_accounts WHERE user_id=?",[uid]).fetchone()
+    c.close()
+    return {"user_id":uid,"created_at":row[0],"key_prefix":row[1],"scope":"personal"}
+
+@app.post("/api/personal/rotate-key")
+def rotate_key(authorization:str=Header(default="")):
+    uid=user_from_header(authorization); token="dtr_"+secrets.token_urlsafe(36); c=db()
+    c.execute("UPDATE datara_accounts SET api_key_hash=?,key_prefix=? WHERE user_id=?",
+      [hashlib.sha256(token.encode()).hexdigest(),token[:12],uid])
+    c.commit(); c.close()
+    return {"api_key":token,"message":"Old key revoked. Save this new key securely."}
+
+@app.post("/api/personal/collect")
+def collect(authorization:str=Header(default="")):
+    return collect_for_user(user_from_header(authorization),len(SOURCES))
+
+@app.get("/api/personal/records")
+def records(q:str="",limit:int=Query(50,ge=1,le=200),authorization:str=Header(default="")):
+    uid=user_from_header(authorization); c=db()
+    if q.strip():
+        like="%"+q.strip().lower()+"%"
+        rows=c.execute("""SELECT id,title,summary,url,source,category,published,collected_at,quality_score
+          FROM datara_personal_records WHERE user_id=? AND (lower(title) LIKE ? OR lower(COALESCE(summary,'')) LIKE ?)
+          ORDER BY collected_at DESC LIMIT ?""",[uid,like,like,limit]).fetchall()
+    else:
+        rows=c.execute("""SELECT id,title,summary,url,source,category,published,collected_at,quality_score
+          FROM datara_personal_records WHERE user_id=? ORDER BY collected_at DESC LIMIT ?""",[uid,limit]).fetchall()
+    total=c.execute("SELECT COUNT(*) FROM datara_personal_records WHERE user_id=?",[uid]).fetchone()[0]
+    c.close(); keys=["id","title","summary","url","source","category","published","collected_at","quality_score"]
+    return {"items":[dict(zip(keys,r)) for r in rows],"total":total}
+
+class SearchRequest(BaseModel):
+    query:str=Field(min_length=2,max_length=500)
+    limit:int=Field(default=8,ge=1,le=20)
+
+@app.post("/api/personal/search")
+def search(body:SearchRequest,authorization:str=Header(default="")):
+    uid=user_from_header(authorization); results=search_user(uid,body.query,body.limit)
+    return {"query":body.query,"results":results,"count":len(results),"scope":"personal"}
+
+@app.get("/api/personal/sources")
+def source_status(authorization:str=Header(default="")):
+    uid=user_from_header(authorization); c=db()
+    rows=c.execute("SELECT source_name,status,checked_at,item_count,error FROM datara_personal_sources WHERE user_id=?",[uid]).fetchall()
+    c.close(); status={r[0]:{"status":r[1],"checked_at":r[2],"items":r[3],"error":r[4]} for r in rows}
+    return {"configured_sources":len(SOURCES),"sources":[{**s,"status":status.get(s["name"],{"status":"not_checked"})} for s in SOURCES]}
+
+@app.get("/api/personal/stats")
+def stats(authorization:str=Header(default="")):
+    uid=user_from_header(authorization); c=db()
+    total=c.execute("SELECT COUNT(*) FROM datara_personal_records WHERE user_id=?",[uid]).fetchone()[0]
+    sources=c.execute("SELECT source,COUNT(*) FROM datara_personal_records WHERE user_id=? GROUP BY source",[uid]).fetchall()
+    cats=c.execute("SELECT category,COUNT(*) FROM datara_personal_records WHERE user_id=? GROUP BY category",[uid]).fetchall()
+    last=c.execute("SELECT MAX(collected_at) FROM datara_personal_records WHERE user_id=?",[uid]).fetchone()[0]
+    c.close()
+    return {"user_id":uid,"total":total,"sources":{r[0]:r[1] for r in sources},
+      "categories":{r[0]:r[1] for r in cats},"last_collected":last,
+      "configured_sources":len(SOURCES),"storage":"turso","scope":"personal"}
+
+@app.get("/api/personal/cron")
+def cron(authorization:str=Header(default="")):
+    secret=os.getenv("CRON_SECRET","")
+    if not secret or authorization!="Bearer "+secret:
+        raise HTTPException(401,"Unauthorized")
+    c=db(); cursor=c.execute("SELECT last_user_id FROM datara_personal_cursor WHERE id=1").fetchone()[0]
+    rows=c.execute("SELECT user_id FROM datara_accounts WHERE active=1 AND user_id>? ORDER BY user_id LIMIT 5",[cursor]).fetchall()
+    if not rows:
+        c.execute("UPDATE datara_personal_cursor SET last_user_id='' WHERE id=1"); c.commit()
+        rows=c.execute("SELECT user_id FROM datara_accounts WHERE active=1 ORDER BY user_id LIMIT 5").fetchall()
+    uids=[r[0] for r in rows]; c.close(); result=[]
+    for uid in uids:
+        try: result.append({"user_id":uid,**collect_for_user(uid,5)})
+        except Exception as exc: result.append({"user_id":uid,"error":clean(exc)[:160]})
+    if uids:
+        c=db(); c.execute("UPDATE datara_personal_cursor SET last_user_id=? WHERE id=1",[uids[-1]]); c.commit(); c.close()
+    return {"processed_users":len(result),"results":result,"mode":"scheduled_background_collection"}
+
+MCP_TOOLS=[
+ {"name":"search_knowledge","description":"Search only this API key owner's private DATARA knowledge base and return matching records with source URLs.","inputSchema":{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":20,"default":8}},"required":["query"]}},
+ {"name":"get_latest_data","description":"Retrieve the newest records in this API key owner's private DATARA knowledge base.","inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":20,"default":8}}}},
+ {"name":"get_knowledge_stats","description":"Get record counts and freshness for this private knowledge base.","inputSchema":{"type":"object","properties":{}}}
+]
+
+@app.post("/mcp")
+async def mcp(payload:dict,authorization:str=Header(default="")):
+    uid=user_from_header(authorization); method=payload.get("method"); rid=payload.get("id")
+    if method=="notifications/initialized": return JSONResponse(status_code=202,content={})
+    if method=="initialize":
+        return {"jsonrpc":"2.0","id":rid,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":False}},"serverInfo":{"name":"DATARA Personal Knowledge","version":"1.0.0"}}}
+    if method=="ping": return {"jsonrpc":"2.0","id":rid,"result":{}}
+    if method=="tools/list": return {"jsonrpc":"2.0","id":rid,"result":{"tools":MCP_TOOLS}}
+    if method=="tools/call":
+        params=payload.get("params") or {}; name=params.get("name"); args=params.get("arguments") or {}
+        try:
+            if name=="search_knowledge":
+                q=str(args.get("query","")).strip()
+                if len(q)<2: raise ValueError("query must contain at least two characters")
+                result=search_user(uid,q,min(max(int(args.get("limit",8)),1),20))
+            elif name=="get_latest_data":
+                limit=min(max(int(args.get("limit",8)),1),20); c=db()
+                rows=c.execute("""SELECT id,title,summary,url,source,category,published,collected_at,quality_score
+                  FROM datara_personal_records WHERE user_id=? ORDER BY collected_at DESC LIMIT ?""",[uid,limit]).fetchall()
+                c.close(); keys=["id","title","summary","url","source","category","published","collected_at","quality_score"]
+                result=[dict(zip(keys,r)) for r in rows]
+            elif name=="get_knowledge_stats":
+                c=db(); total=c.execute("SELECT COUNT(*) FROM datara_personal_records WHERE user_id=?",[uid]).fetchone()[0]
+                last=c.execute("SELECT MAX(collected_at) FROM datara_personal_records WHERE user_id=?",[uid]).fetchone()[0]
+                sc=c.execute("SELECT COUNT(DISTINCT source) FROM datara_personal_records WHERE user_id=?",[uid]).fetchone()[0]
+                c.close(); result={"records":total,"sources_with_data":sc,"last_collected":last,"scope":"personal"}
+            else: raise ValueError("Unknown DATARA tool")
+            return {"jsonrpc":"2.0","id":rid,"result":{"content":[{"type":"text","text":json.dumps(result,ensure_ascii=False,indent=2)}]}}
+        except Exception as exc:
+            return {"jsonrpc":"2.0","id":rid,"result":{"isError":True,"content":[{"type":"text","text":clean(exc)[:300]}]}}
+    return {"jsonrpc":"2.0","id":rid,"error":{"code":-32601,"message":"Method not found"}}
