@@ -28,6 +28,13 @@
       "dest": "/public/claude.html"
     },
     {
+      "src": "/docs",
+      "headers": {
+        "Location": "/api/docs"
+      },
+      "status": 307
+    },
+    {
       "src": "/api/(.*)",
       "dest": "/api/index.py"
     },
@@ -47,12 +54,5 @@
       "path": "/api/personal/cron",
       "requestMethod": "GET"
     }
-  },
-  "redirects": [
-    {
-      "source": "/docs",
-      "destination": "/api/docs",
-      "permanent": false
-    }
-  ]
+  }
 }
