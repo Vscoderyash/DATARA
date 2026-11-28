@@ -7,7 +7,7 @@ import time
 from urllib.parse import urlparse, urlunparse, urlencode
 from urllib.request import Request, urlopen
 
-app = FastAPI(title="DATARA API", description="From raw data to refined intelligence.", version="0.2.0")
+app = FastAPI(title="DATARA API", description="From raw data to refined intelligence.", version="0.2.0", docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 FEEDS = [
     {"name":"Hacker News", "url":"https://hnrss.org/frontpage", "category":"Technology"},
@@ -40,7 +40,9 @@ def ensure_turso_schema(conn):
     conn.commit()
 
 def persist_records(items):
-    if not turso_configured() or not items: return False
+    if not turso_configured(): return False
+    # An empty batch is a successful no-op when durable storage is configured.
+    if not items: return True
     try:
         conn=turso_connect(); ensure_turso_schema(conn)
         sql="""INSERT INTO records (id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json)
@@ -142,7 +144,7 @@ def collect_one_chat_feed():
         source_status[source["name"]]={"status":"healthy","checked_at":datetime.now(timezone.utc).isoformat(),"items":len(items)}
         return {"attempted":True,"reason":"refreshed","source":source["name"],"fetched":len(items),"persisted":saved}
     except Exception as e:
-        message=clean(str(e))[:200]
+        message=(clean(str(e)) or type(e).__name__)[:200]
         source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}
         return {"attempted":True,"reason":"source_error","source":source["name"],"fetched":0,"persisted":False,"error":message}
 
@@ -190,7 +192,7 @@ def collect():
                 records[item["id"]]=item
             if not persist_records(items): persistence_ok=False
         except Exception as e:
-            message=clean(str(e))[:240]; source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}; errors.append({"source":source["name"],"error":message})
+            message=(clean(str(e)) or type(e).__name__)[:240]; source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}; errors.append({"source":source["name"],"error":message})
     return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured() and persistence_ok}
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):

@@ -9,7 +9,7 @@ from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="DATARA Personal Knowledge API", version="1.0.0")
+app = FastAPI(title="DATARA Personal Knowledge API", version="1.0.0", docs_url="/api/personal/docs", redoc_url="/api/personal/redoc", openapi_url="/api/personal/openapi.json")
 SOURCES = [
  {"name":"Hacker News","url":"https://hnrss.org/frontpage","category":"Technology"},
  {"name":"NASA News","url":"https://www.nasa.gov/feed/","category":"Science"},
@@ -140,7 +140,7 @@ def collect_for_user(uid,count=5):
               status='healthy',checked_at=excluded.checked_at,item_count=excluded.item_count,error=NULL""",
               [uid,source["name"],now(),len(items)])
         except Exception as exc:
-            msg=clean(exc)[:180]; errors.append({"source":source["name"],"error":msg})
+            msg=(clean(exc) or type(exc).__name__)[:180]; errors.append({"source":source["name"],"error":msg})
             c.execute("""INSERT INTO datara_personal_sources(user_id,source_name,status,checked_at,item_count,error)
               VALUES(?,?, 'error', ?, 0, ?) ON CONFLICT(user_id,source_name) DO UPDATE SET
               status='error',checked_at=excluded.checked_at,error=excluded.error""",

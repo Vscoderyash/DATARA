@@ -13,7 +13,7 @@ GET  /api/personal/records
 POST /api/personal/search
 GET  /api/personal/sources
 GET  /api/personal/stats
-POST /mcp</pre><p class="muted">All personal endpoints except account creation require Authorization: Bearer YOUR_DATARA_API_KEY.</p></section><p class="muted"><a href="/">← Back to DATARA dashboard</a> · <a href="/docs">API docs</a></p></main>
+POST /mcp</pre><p class="muted">All personal endpoints except account creation require Authorization: Bearer YOUR_DATARA_API_KEY.</p></section><p class="muted"><a href="/">← Back to DATARA dashboard</a> · <a href="/api/personal/docs">API docs</a></p></main>
 <script>
 let key="";const $=id=>document.getElementById(id);function status(s){$("status").textContent=s}
 async function api(path,opts={}){const h={...(opts.headers||{})};if(key)h.Authorization="Bearer "+key;const r=await fetch(path,{...opts,headers:h});const d=await r.json().catch(()=>({detail:"Invalid server response"}));if(!r.ok)throw Error(d.detail||"Request failed");return d}

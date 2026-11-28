@@ -7,7 +7,8 @@ DATARA is a personal knowledge engine and API. Each account receives an independ
 ## Live application
 - Main dashboard: https://datara-xi.vercel.app/
 - Personal API and Claude setup: https://datara-xi.vercel.app/claude
-- API documentation: /docs
+- Shared API documentation: /api/docs
+- Personal API documentation: /api/personal/docs
 - Health: /api/health
 - MCP endpoint: /mcp
 
@@ -55,3 +56,9 @@ The original shared dashboard and API remain available for backward compatibilit
 
 ## Local development
 Install requirements with pip install -r requirements.txt, then run uvicorn api.index:app --reload for the legacy dashboard. The personal API is a separate FastAPI app in api/personal.py.
+
+Run the lightweight route and persistence regression tests with:
+
+```bash
+python -m unittest discover -s tests -v
+```
