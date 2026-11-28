@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit, urlunsplit
 import re
+from urllib.parse import quote_plus
 import feedparser
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -36,6 +37,14 @@ SOURCES = [
  {"name":"World Bank News","url":"https://www.worldbank.org/en/news/all?format=rss","category":"World"},
  {"name":"UN News","url":"https://news.un.org/feed/subscribe/en/news/all/rss.xml","category":"World"}
 ]
+
+# Google News RSS topic searches expand discovery without requiring a Google API key.
+# These are 80 query feeds, not 80 separate publishers or unrestricted Google Search access.
+GOOGLE_NEWS_TOPICS = [["artificial intelligence","AI"],["generative AI","AI"],["large language models","AI"],["AI agents","AI"],["machine learning","AI"],["deep learning","AI"],["computer vision","AI"],["natural language processing","AI"],["robotics","AI"],["AI research papers","Research"],["semiconductors","Technology"],["chip manufacturing","Technology"],["quantum computing","Technology"],["cybersecurity","Technology"],["data privacy","Technology"],["open source software","Technology"],["cloud computing","Technology"],["software engineering","Technology"],["space technology","Science"],["electric vehicles","Technology"],["renewable energy","Science"],["climate science","Science"],["NASA space exploration","Science"],["astronomy discoveries","Science"],["biology research","Science"],["chemistry research","Science"],["physics research","Science"],["medical research","Health"],["public health","Health"],["vaccines research","Health"],["global economy","Business"],["central banks","Business"],["stock markets","Business"],["startups venture capital","Business"],["business technology","Business"],["personal finance education","Business"],["cryptocurrency regulation","Business"],["trade and tariffs","Business"],["economic policy","Business"],["jobs and employment","Business"],["world news","World"],["United Nations","World"],["geopolitics","World"],["international relations","World"],["elections democracy","World"],["human rights","World"],["education policy","Education"],["higher education research","Education"],["school education technology","Education"],["scientific discoveries","Science"],["India news","India"],["India technology","India"],["India science research","India"],["India startups","India"],["India economy","India"],["India education","India"],["India space programme","India"],["India climate environment","India"],["India health policy","India"],["India government policy","India"],["Bihar news","India"],["Patna news","India"],["Indian Supreme Court","India"],["Indian Parliament","India"],["Indian agriculture","India"],["Indian infrastructure","India"],["Indian renewable energy","India"],["Indian cybersecurity","India"],["Indian AI research","India"],["Indian manufacturing","India"],["research breakthroughs","Research"],["arXiv computer science","Research"],["open science","Research"],["scientific policy","Research"],["ocean science","Science"],["earthquake research","Science"],["wildlife conservation","Science"],["food security","World"],["water resources","World"],["global development","World"]]
+SOURCES.extend([
+    {"name": "Google News: " + topic, "url": "https://news.google.com/rss/search?q=" + quote_plus(topic) + "&hl=en-IN&gl=IN&ceid=IN:en", "category": category}
+    for topic, category in GOOGLE_NEWS_TOPICS
+])
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -193,7 +202,7 @@ def rotate_key(authorization:str=Header(default="")):
 
 @app.post("/api/personal/collect")
 def collect(authorization:str=Header(default="")):
-    return collect_for_user(user_from_header(authorization),len(SOURCES))
+    return collect_for_user(user_from_header(authorization),5)
 
 @app.get("/api/personal/records")
 def records(q:str="",limit:int=Query(50,ge=1,le=200),authorization:str=Header(default="")):
