@@ -184,8 +184,10 @@ def shared_search(q:str=Query(...,min_length=2),limit:int=Query(10,ge=1,le=20)):
             item={"id":hashlib.sha256((url or title.lower()).encode()).hexdigest()[:20],"title":title,"summary":summary,"url":url,"source":urlparse(url).netloc,"category":"Web Search","published":"","collected_at":datetime.now(timezone.utc).isoformat(),"quality_score":quality_score(title,summary,url,""),"content_hash":hashlib.sha256((title+summary).encode()).hexdigest(),"tags":["web","search"]}
             records[item["id"]]=item
             results.append(item)
+        # Persist externally discovered public search results in the shared Turso dataset.
+        persisted = persist_records(results) if results else False
         search_cache[cache_key]=results
-        return {"query":q,"results":results,"mode":"google-search-api","cached":False,"added_to_shared_dataset":len(results)}
+        return {"query":q,"results":results,"mode":"google-search-api","cached":False,"added_to_shared_dataset":len(results),"persisted":persisted}
     except Exception as e:
         return {"query":q,"results":[],"mode":"search-error","cached":False,"error":clean(str(e))[:200]}
 
@@ -195,11 +197,21 @@ def get_record(record_id:str):
     return records.get(record_id,{"error":"Record not found"})
 @app.get("/api/stats")
 def stats():
-    if turso_configured(): load_records(limit=200)
+    db_connected=False
+    if turso_configured():
+        try:
+            conn=turso_connect()
+            ensure_turso_schema(conn)
+            conn.execute("SELECT 1").fetchone()
+            conn.close()
+            db_connected=True
+            load_records(limit=200)
+        except Exception:
+            db_connected=False
     by_category={}; by_source={}; scores=[]
     for r in records.values():
         by_category[r["category"]]=by_category.get(r["category"],0)+1; by_source[r["source"]]=by_source.get(r["source"],0)+1; scores.append(r.get("quality_score",0))
-    return {"total":len(records),"categories":by_category,"sources":by_source,"average_quality":round(sum(scores)/len(scores),1) if scores else 0,"last_collected":max((r["collected_at"] for r in records.values()),default=None),"storage":"turso" if turso_configured() else "runtime-memory","durable_storage":turso_configured()}
+    return {"total":len(records),"categories":by_category,"sources":by_source,"average_quality":round(sum(scores)/len(scores),1) if scores else 0,"last_collected":max((r["collected_at"] for r in records.values()),default=None),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected}
 class ChatRequest(BaseModel): message:str
 @app.post("/api/chat")
 def chat(body:ChatRequest):
