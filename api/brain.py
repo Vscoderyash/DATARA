@@ -134,7 +134,7 @@ def attach_shared_brain(app, namespace):
     def shared_brain_search(q: str = Query(..., min_length=2), limit: int = Query(10, ge=1, le=20)):
         items = list(namespace["records"].values())
         if namespace["turso_configured"]():
-            matched = namespace["search_database"](list(terms(q)), limit=500)
+            matched = namespace["search_database"](sorted(expand_concepts(terms(q))[0]), limit=500)
             if matched is not None:
                 items = matched
         results = rank_records(q, items, limit=limit)
@@ -146,7 +146,7 @@ def attach_personal_brain(app, namespace):
     legacy_search = namespace["search_user"]
 
     def brain_search_user(uid, query, limit=8):
-        query_terms = sorted(terms(query))
+        query_terms = sorted(expand_concepts(terms(query))[0])
         if not query_terms:
             return []
         clauses = []
