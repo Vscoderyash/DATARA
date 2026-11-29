@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from api.brain import rank_records, terms as brain_terms
+from api.brain import rank_records, terms as brain_terms, expand_concepts
 from api.personal import SOURCES as SOURCE_DIRECTORY
 
 WIKI_CATEGORIES = [
@@ -272,7 +272,7 @@ def attach_knowledge_routes(app, ns):
         query = next((m.content for m in reversed(body.messages) if m.role == "user"), "").strip()
         if not query:
             raise HTTPException(400, "A user message is required.")
-        query_terms = sorted(brain_terms(query))
+        query_terms = sorted(expand_concepts(brain_terms(query))[0])
         candidates = ns["search_database"](query_terms, limit=150)
         if candidates is None:
             candidates = list(ns["records"].values())
