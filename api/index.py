@@ -47,7 +47,7 @@ def persist_records(items, conn=None):
     try:
         if conn is None:
             conn = turso_connect()
-        ensure_turso_schema(conn)
+            ensure_turso_schema(conn)
         sql="""INSERT INTO records (id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json)
         VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
         title=excluded.title,summary=excluded.summary,url=excluded.url,source=excluded.source,
@@ -183,7 +183,6 @@ def health():
             ensure_turso_schema(conn)
             db_records=conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
             db_connected=True
-            load_records(limit=200)
         except Exception as e:
             db_error=type(e).__name__
             message=str(e).replace(os.getenv("TURSO_AUTH_TOKEN",""),"[redacted-token]")
