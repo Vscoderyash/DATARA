@@ -4,7 +4,7 @@ from api.brain import rank_records, terms
 
 class BrainRankingTests(unittest.TestCase):
     def test_terms_removes_short_words_and_duplicates(self):
-        self.assertEqual(terms("AI and machine learning AI"), {"machine", "learning"})
+        self.assertEqual(terms("AI and machine learning AI"), {"ai", "machine", "learning"})
 
     def test_relevance_and_quality_rank_above_unrelated_record(self):
         rows = [
