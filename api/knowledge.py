@@ -142,6 +142,11 @@ def collect_source_batch(ns, limit=5):
         cursor = int(_state(c, "shared_source_cursor", "0")) % len(SOURCE_DIRECTORY)
         batch = [SOURCE_DIRECTORY[(cursor + i) % len(SOURCE_DIRECTORY)]
                  for i in range(min(max(1, int(limit)), len(SOURCE_DIRECTORY)))]
+        run_id = c.execute(
+            "INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)",
+            ["Source registry", "running", 0, 0, "Checking " + str(len(batch)) + " configured streams", _now()]
+        ).lastrowid
+        c.commit()
         for source in batch:
             try:
                 items = ns["parse_feed"](source)
@@ -164,8 +169,16 @@ def collect_source_batch(ns, limit=5):
                           [_now(), message, source["name"]])
         next_cursor = (cursor + len(batch)) % len(SOURCE_DIRECTORY)
         _set_state(c, "shared_source_cursor", next_cursor)
+        status = "healthy" if not errors else ("partial_error" if fetched or added else "error")
+        message = str(len(batch) - len(errors)) + "/" + str(len(batch)) + " streams healthy"
+        if errors:
+            message += "; " + str(len(errors)) + " failed"
+        c.execute(
+            "UPDATE datara_ingestion_events SET status=?,fetched=?,added=?,message=? WHERE id=?",
+            [status, fetched, added, message, run_id]
+        )
         c.commit()
-        return {"attempted":len(batch),"fetched":fetched,"added":added,"next_cursor":next_cursor,"errors":errors}
+        return {"attempted":len(batch),"fetched":fetched,"added":added,"next_cursor":next_cursor,"status":status,"errors":errors}
     finally:
         c.close()
 
@@ -187,7 +200,7 @@ def ingestion_status(ns):
       "wikipedia_batch_size":35,"configured_source_streams":len(SOURCE_DIRECTORY),
       "publisher_rss_sources":sum(1 for x in SOURCE_DIRECTORY if not x["name"].startswith("Google News:")),
       "topic_search_streams":sum(1 for x in SOURCE_DIRECTORY if x["name"].startswith("Google News:")),
-      "target_websites":1000,"website_directory_status":"105_feed_streams_configured_not_1000_publishers",
+      "coverage_status":"105_feed_streams_configured",
       "note":"The registry contains publisher RSS feeds and Google News topic searches, not 105 independent publishers or unrestricted Google Search. Wikipedia extracts are incremental, not a complete dump."}
     if not ns["turso_configured"]():
         result["storage"]="runtime-memory"
