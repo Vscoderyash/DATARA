@@ -184,8 +184,11 @@ def source_registry(ns):
 
 def ingestion_status(ns):
     result = {"pipeline":"incremental","wikipedia_categories":len(WIKI_CATEGORIES),
-      "wikipedia_batch_size":35,"target_websites":1000,
-      "website_directory_status":"not_seeded","note":"Wikipedia category summaries are being indexed incrementally; this is not a complete Wikipedia dump."}
+      "wikipedia_batch_size":35,"configured_source_streams":len(SOURCE_DIRECTORY),
+      "publisher_rss_sources":sum(1 for x in SOURCE_DIRECTORY if not x["name"].startswith("Google News:")),
+      "topic_search_streams":sum(1 for x in SOURCE_DIRECTORY if x["name"].startswith("Google News:")),
+      "target_websites":1000,"website_directory_status":"105_feed_streams_configured_not_1000_publishers",
+      "note":"The registry contains publisher RSS feeds and Google News topic searches, not 105 independent publishers or unrestricted Google Search. Wikipedia extracts are incremental, not a complete dump."}
     if not ns["turso_configured"]():
         result["storage"]="runtime-memory"
         return result
@@ -194,7 +197,9 @@ def ingestion_status(ns):
         total = c.execute("SELECT COUNT(*) FROM records").fetchone()[0]
         wiki = c.execute("SELECT COUNT(*) FROM records WHERE source='Wikipedia'").fetchone()[0]
         last = c.execute("SELECT source,status,fetched,added,created_at,message FROM datara_ingestion_events ORDER BY id DESC LIMIT 1").fetchone()
+        source_counts = c.execute("SELECT source_type,COUNT(*),SUM(CASE WHEN status='healthy' THEN 1 ELSE 0 END) FROM datara_shared_sources GROUP BY source_type").fetchall()
         result.update({"storage":"turso","total_records":total,"wikipedia_records":wiki,
+          "source_registry":{"total":len(SOURCE_DIRECTORY),"publisher_rss":sum(1 for x in SOURCE_DIRECTORY if not x["name"].startswith("Google News:")),"topic_search":sum(1 for x in SOURCE_DIRECTORY if x["name"].startswith("Google News:")),"checked":sum(int(x[2] or 0) for x in source_counts)},
           "last_event":dict(zip(["source","status","fetched","added","at","message"],last)) if last else None})
         return result
     finally:
