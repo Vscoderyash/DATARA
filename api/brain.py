@@ -47,6 +47,33 @@ def expand_concepts(query_terms):
     return expanded, phrases
 
 
+
+def _vector_features(record):
+    """Sparse, field-weighted term/bigram features; this is not a neural embedding."""
+    fields = [(record.get("title") or "", 3.0),
+              (record.get("summary") or "", 1.0),
+              (" ".join(record.get("tags") or []), 0.6)]
+    features = {}
+    for value, weight in fields:
+        words = [w for w in re.findall(r"[a-z0-9]+", str(value).lower()) if len(w) > 1]
+        for word in words:
+            key = "w:" + word
+            features[key] = features.get(key, 0.0) + weight
+        for left, right in zip(words, words[1:]):
+            key = "b:" + left + "_" + right
+            features[key] = features.get(key, 0.0) + weight * 0.7
+    return features
+
+
+def _cosine(left, right):
+    if not left or not right:
+        return 0.0
+    dot = sum(value * right.get(key, 0.0) for key, value in left.items())
+    a = math.sqrt(sum(value * value for value in left.values()))
+    b = math.sqrt(sum(value * value for value in right.values()))
+    return dot / (a * b) if a and b else 0.0
+
+
 def rank_records(query, records, feedback=None, limit=10):
     """Hybrid lexical/concept-alias IDF ranking with field weights, freshness and feedback."""
     wanted = terms(query)
@@ -56,7 +83,9 @@ def rank_records(query, records, feedback=None, limit=10):
     if not wanted or not corpus:
         return []
     tokenized = []
+    vectorized = []
     document_frequency = {term: 0 for term in expanded}
+    feature_df = {}
     for record in corpus:
         title_terms = terms(record.get("title") or "")
         summary_terms = terms(record.get("summary") or "")
@@ -66,12 +95,22 @@ def rank_records(query, records, feedback=None, limit=10):
             if term in all_terms:
                 document_frequency[term] += 1
         tokenized.append((title_terms, summary_terms, tag_terms))
+        vector = _vector_features(record)
+        vectorized.append(vector)
+        for feature in vector:
+            feature_df[feature] = feature_df.get(feature, 0) + 1
     total_docs = len(corpus)
     idf = {term: math.log(1 + (total_docs - df + 0.5) / (df + 0.5)) for term, df in document_frequency.items()}
+    query_vector = {"w:" + term: 1.0 for term in wanted}
+    for term in expanded - wanted:
+        query_vector["w:" + term] = 0.35
+    for feature, value in list(query_vector.items()):
+        df = feature_df.get(feature, 0)
+        query_vector[feature] = value * math.log(1 + (total_docs + 1) / (df + 1))
     expanded_only = expanded - wanted
     now = datetime.now(timezone.utc)
     ranked = []
-    for record, (title_terms, summary_terms, tag_terms) in zip(corpus, tokenized):
+    for record, (title_terms, summary_terms, tag_terms), vector in zip(corpus, tokenized, vectorized):
         title_hits = wanted & title_terms
         summary_hits = wanted & summary_terms
         tag_hits = wanted & tag_terms
@@ -98,13 +137,20 @@ def rank_records(query, records, feedback=None, limit=10):
         normalized_query = " ".join(re.findall(r"[a-z0-9]+", str(query).lower()))
         normalized_title = " ".join(re.findall(r"[a-z0-9]+", str(record.get("title") or "").lower()))
         phrase_bonus = 1.5 if normalized_query and normalized_query in normalized_title else 0.0
-        score = lexical + quality * 0.5 + freshness * 0.25 + vote * 0.2 + phrase_bonus
+        document_vector = {}
+        for feature, tf in vector.items():
+            df = feature_df.get(feature, 0)
+            document_vector[feature] = (1.0 + math.log(tf)) * math.log(1 + (total_docs + 1) / (df + 1))
+        vector_cosine = _cosine(query_vector, document_vector)
+        cosine_bonus = vector_cosine * 1.25
+        score = lexical + cosine_bonus + quality * 0.5 + freshness * 0.25 + vote * 0.2 + phrase_bonus
         item = dict(record)
         item["brain_score"] = round(score, 6)
+        item["vector_cosine"] = round(vector_cosine, 6)
         item["match_terms"] = sorted(matched)
         item["direct_match_terms"] = sorted(direct_hits)
         item["concept_match_terms"] = sorted(expanded_hits)
-        item["relevance_breakdown"] = {"idf_weighted_lexical": round(lexical, 6), "direct_match_count": len(direct_hits), "concept_alias_match_count": len(expanded_hits), "title_matches": len(title_hits), "summary_matches": len(summary_hits), "tag_matches": len(tag_hits), "quality_bonus": round(quality * 0.5, 4), "freshness_bonus": round(freshness * 0.25, 4), "feedback_bonus": round(vote * 0.2, 4), "phrase_bonus": phrase_bonus}
+        item["relevance_breakdown"] = {"idf_weighted_lexical": round(lexical, 6), "tfidf_cosine": round(vector_cosine, 6), "cosine_bonus": round(cosine_bonus, 6), "direct_match_count": len(direct_hits), "concept_alias_match_count": len(expanded_hits), "title_matches": len(title_hits), "summary_matches": len(summary_hits), "tag_matches": len(tag_hits), "quality_bonus": round(quality * 0.5, 4), "freshness_bonus": round(freshness * 0.25, 4), "feedback_bonus": round(vote * 0.2, 4), "phrase_bonus": phrase_bonus}
         ranked.append(item)
     ranked.sort(key=lambda item: (item["brain_score"], item.get("quality_score") or 0), reverse=True)
     return ranked[:max(1, min(int(limit), 20))]
