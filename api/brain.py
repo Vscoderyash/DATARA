@@ -9,7 +9,8 @@ from fastapi import Header, HTTPException, Query
 
 
 def terms(text):
-    return {word for word in re.findall(r"[a-z0-9]+", str(text or "").lower()) if len(word) > 2}
+    stopwords = {"and", "the", "for", "with", "from", "that", "this", "are", "was", "were", "you", "your", "into", "about"}
+    return {word for word in re.findall(r"[a-z0-9]+", str(text or "").lower()) if len(word) > 2 and word not in stopwords}
 
 
 def rank_records(query, records, feedback=None, limit=10):
