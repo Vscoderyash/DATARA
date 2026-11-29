@@ -33,6 +33,16 @@ class BrainRankingTests(unittest.TestCase):
         self.assertTrue(result[0]["concept_match_terms"])
         self.assertTrue(result[0]["direct_match_terms"] == [])
 
+    def test_vector_similarity_is_returned_and_bounded(self):
+        rows = [
+            {"id":"a","title":"Machine learning systems","summary":"Neural network methods","quality_score":80},
+            {"id":"b","title":"Machine learning news","summary":"Market update","quality_score":80},
+        ]
+        result = rank_records("machine learning", rows)
+        self.assertTrue(result)
+        self.assertTrue(all(0.0 <= row["vector_cosine"] <= 1.0 for row in result))
+        self.assertIn("tfidf_cosine", result[0]["relevance_breakdown"])
+
     def test_empty_match_returns_empty(self):
         self.assertEqual(rank_records("astronomy", [{"id":"x","title":"cooking"}]), [])
 
