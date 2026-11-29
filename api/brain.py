@@ -184,7 +184,7 @@ def attach_shared_brain(app, namespace):
             if matched is not None:
                 items = matched
         results = rank_records(q, items, limit=limit)
-        return {"query": q, "scope": "shared", "brain_version": "2.0",
+        return {"query": q, "scope": "shared", "brain_version": "2.1",
                 "results": results, "count": len(results)}
 
 
