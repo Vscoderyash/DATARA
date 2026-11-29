@@ -59,7 +59,10 @@ def collect_wikipedia_batch(ns, limit=35):
             "prop":"extracts|info", "exintro":"1", "explaintext":"1", "inprop":"url"
         }
         if cont:
-            params["gcmcontinue"] = cont
+            try: params.update(json.loads(cont))
+            except Exception: params["gcmcontinue"] = cont
+        run_id = c.execute("INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)", ["Wikipedia · " + category, "running", 0, 0, "Fetching category batch", _now()]).lastrowid
+        c.commit()
         req = Request("https://en.wikipedia.org/w/api.php?" + urlencode(params),
           headers={"User-Agent":"DATARA/2.1 (public knowledge index; contact: admin@datara.invalid)"})
         with urlopen(req, timeout=18) as response:
@@ -89,9 +92,9 @@ def collect_wikipedia_batch(ns, limit=35):
           items
         )
         saved = ns["persist_records"](items)
-        next_token = payload.get("continue",{}).get("gcmcontinue","")
-        if next_token:
-            _set_state(c, "wiki_continue", next_token)
+        next_tokens = payload.get("continue",{})
+        if next_tokens:
+            _set_state(c, "wiki_continue", json.dumps(next_tokens))
         else:
             _set_state(c, "wiki_continue", "")
             _set_state(c, "wiki_category_index", (index + 1) % len(WIKI_CATEGORIES))
@@ -99,17 +102,18 @@ def collect_wikipedia_batch(ns, limit=35):
         _set_state(c, "wiki_last_fetched", len(items))
         _set_state(c, "wiki_last_added", added)
         _set_state(c, "wiki_last_at", _now())
-        c.execute("INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)",
-          ["Wikipedia · " + category, "healthy" if saved else "storage_error", len(items), added,
-           "Resumable category batch", _now()])
+        c.execute("UPDATE datara_ingestion_events SET status=?,fetched=?,added=?,message=? WHERE id=?",
+          ["healthy" if saved else "storage_error", len(items), added, "Resumable category batch", run_id])
         c.commit()
         return {"source":"Wikipedia","category":category,"fetched":len(items),"added":added,
                 "persisted":bool(saved),"has_more_in_category":bool(next_token),"collected_at":_now()}
     except Exception as exc:
         message = (ns["clean"](exc) or type(exc).__name__)[:180]
         try:
-            c.execute("INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)",
-              ["Wikipedia","error",0,0,message,_now()])
+            if "run_id" in locals():
+                c.execute("UPDATE datara_ingestion_events SET status=?,message=? WHERE id=?", ["error", message, run_id])
+            else:
+                c.execute("INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)", ["Wikipedia","error",0,0,message,_now()])
             c.commit()
         except Exception:
             pass
