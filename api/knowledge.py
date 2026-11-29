@@ -109,7 +109,7 @@ def collect_wikipedia_batch(ns, limit=35):
             ).fetchall()
             existing_ids = {row[0] for row in rows}
         added = sum(1 for item in items if item["id"] not in existing_ids)
-        saved = ns["persist_records"](items)
+        saved = ns["persist_records"](items, conn=c)
         next_tokens = payload.get("continue",{})
         if next_tokens:
             _set_state(c, "wiki_continue", json.dumps(next_tokens))
@@ -164,7 +164,7 @@ def collect_source_batch(ns, limit=5):
                     existing = {row[0] for row in rows}
                 added += sum(1 for item in items if item.get("id") not in existing)
                 fetched += len(items)
-                if not ns["persist_records"](items):
+                if not ns["persist_records"](items, conn=c):
                     raise RuntimeError("Turso persistence failed")
                 c.execute("UPDATE datara_shared_sources SET status='healthy',checked_at=?,item_count=?,error=NULL WHERE source_name=?",
                           [_now(), len(items), source["name"]])
