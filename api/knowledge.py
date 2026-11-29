@@ -27,6 +27,7 @@ def _conn(ns):
     if not ns["turso_configured"]():
         raise RuntimeError("Durable Turso storage is required for the knowledge collector.")
     c = ns["turso_connect"]()
+    ns["ensure_turso_schema"](c)
     c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_state(
       state_key TEXT PRIMARY KEY,state_value TEXT NOT NULL,updated_at TEXT NOT NULL)""")
     c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_events(
@@ -64,7 +65,7 @@ def collect_wikipedia_batch(ns, limit=35):
         run_id = c.execute("INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)", ["Wikipedia · " + category, "running", 0, 0, "Fetching category batch", _now()]).lastrowid
         c.commit()
         req = Request("https://en.wikipedia.org/w/api.php?" + urlencode(params),
-          headers={"User-Agent":"DATARA/2.1 (public knowledge index; contact: admin@datara.invalid)"})
+          headers={"User-Agent":"DATARA/2.2 (https://datara-xi.vercel.app/; public knowledge index)"})
         with urlopen(req, timeout=18) as response:
             payload = json.loads(response.read(2_500_000).decode("utf-8"))
         pages = payload.get("query",{}).get("pages",[]) or []
@@ -84,13 +85,16 @@ def collect_wikipedia_batch(ns, limit=35):
               "content_hash":hashlib.sha256((title+summary).encode()).hexdigest(),
               "tags":[category.lower().replace("_"," "),"wikipedia"]
             })
-        # Existing upsert keeps the schema backward-compatible and deduplicates page IDs.
-        added = ns["count_new_records"](
-          (row[0] for row in c.execute(
-            "SELECT id FROM records WHERE id IN (" + ",".join("?" for _ in items) + ")",
-            [x["id"] for x in items]).fetchall()) if items else (),
-          items
-        )
+        # Count genuinely new page IDs before the idempotent upsert.
+        existing_ids = set()
+        if items:
+            placeholders = ",".join("?" for _ in items)
+            rows = c.execute(
+                "SELECT id FROM records WHERE id IN (" + placeholders + ")",
+                [x["id"] for x in items]
+            ).fetchall()
+            existing_ids = {row[0] for row in rows}
+        added = sum(1 for item in items if item["id"] not in existing_ids)
         saved = ns["persist_records"](items)
         next_tokens = payload.get("continue",{})
         if next_tokens:
@@ -106,7 +110,7 @@ def collect_wikipedia_batch(ns, limit=35):
           ["healthy" if saved else "storage_error", len(items), added, "Resumable category batch", run_id])
         c.commit()
         return {"source":"Wikipedia","category":category,"fetched":len(items),"added":added,
-                "persisted":bool(saved),"has_more_in_category":bool(next_token),"collected_at":_now()}
+                "persisted":bool(saved),"has_more_in_category":bool(next_tokens),"collected_at":_now()}
     except Exception as exc:
         message = (ns["clean"](exc) or type(exc).__name__)[:180]
         try:
