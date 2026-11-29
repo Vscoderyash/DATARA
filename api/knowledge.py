@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from api.brain import rank_records
 
 WIKI_CATEGORIES = [
     "Science", "Technology", "History", "Mathematics", "Physics",
@@ -177,9 +178,9 @@ def attach_knowledge_routes(app, ns):
         candidates = ns["search_database"](terms, limit=150)
         if candidates is None:
             candidates = list(ns["records"].values())
-        ranked = ns["rank_records"](query, candidates or [], limit=12)
+        ranked = rank_records(query, candidates or [], limit=12)
         if not ranked:
-            ranked = ns["rank_records"](query, ns["load_records"](limit=200), limit=12)
+            ranked = rank_records(query, ns["load_records"](limit=200), limit=12)
         context = []
         for i, item in enumerate(ranked[:12], 1):
             context.append(f"[{i}] {item.get('title','')}\n{item.get('summary','')}\nSource: {item.get('url','')}")
