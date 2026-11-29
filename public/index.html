@@ -69,7 +69,7 @@ input:focus,select:focus{border-color:#a7f36b;box-shadow:0 0 0 3px #a7f36b18}
   <p class="tiny" id="brainDescription">Retrieval learns from relevance, source quality and freshness. Fine-tuning is not running and makes no paid calls.</p>
 </section>
 
-<div class="notice"><strong>Data transparency:</strong> DATARA currently indexes public RSS feeds from Hacker News, NASA, BBC Technology and arXiv. Wider web search requires optional Google Programmable Search credentials. DATARA search and collection do not require an external model API key. Background feed collection runs on the configured Vercel schedule. Always verify important information at its original source.</div>
+<div class="notice"><strong>Data transparency:</strong> DATARA currently tracks 25 curated publisher/research RSS feeds and 80 Google News topic-search streams (105 configured streams total). Topic searches are not 80 separate publishers and are not unrestricted Google Search. Shared collection also adds incremental Wikipedia introductory extracts from 20 categories. Coverage is bounded and incremental, not a complete copy of the web or Wikipedia. DATARA collection and retrieval do not require an external model API key. Always verify important information at its original source.</div>
 </main>
 <footer class="footer"><div class="wrap" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>DATARA · Public information discovery</span><span><a href="/api/docs" target="_blank" rel="noopener">API documentation</a> · <a href="/api/health" target="_blank" rel="noopener">System health</a></span></div></footer>
 <div class="toast" id="toast" role="status"></div>
