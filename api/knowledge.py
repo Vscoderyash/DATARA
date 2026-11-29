@@ -29,13 +29,18 @@ def _conn(ns, seed_sources=False, ensure_schema=True):
     if not ns["turso_configured"]():
         raise RuntimeError("Durable Turso storage is required for the knowledge collector.")
     c = ns["turso_connect"]()
-    if ensure_schema:
-        ns["ensure_turso_schema"](c)
+    if not ensure_schema:
+        return c
+    ns["ensure_turso_schema"](c)
     c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_state(
       state_key TEXT PRIMARY KEY,state_value TEXT NOT NULL,updated_at TEXT NOT NULL)""")
     c.execute("""CREATE TABLE IF NOT EXISTS datara_shared_sources(
       source_name TEXT PRIMARY KEY,url TEXT NOT NULL,category TEXT NOT NULL,source_type TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'not_checked',checked_at TEXT,item_count INTEGER NOT NULL DEFAULT 0,error TEXT)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_events(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT NOT NULL,status TEXT NOT NULL,
+      fetched INTEGER NOT NULL DEFAULT 0,added INTEGER NOT NULL DEFAULT 0,
+      message TEXT,created_at TEXT NOT NULL)""")
     if seed_sources:
         existing_count = c.execute("SELECT COUNT(*) FROM datara_shared_sources").fetchone()[0]
         if existing_count < len(SOURCE_DIRECTORY):
@@ -43,10 +48,6 @@ def _conn(ns, seed_sources=False, ensure_schema=True):
                 source_type = "topic_search" if source["name"].startswith("Google News:") else "publisher_rss"
                 c.execute("""INSERT OR IGNORE INTO datara_shared_sources(source_name,url,category,source_type)
                   VALUES(?,?,?,?)""", [source["name"], source["url"], source["category"], source_type])
-    c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_events(
-      id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT NOT NULL,status TEXT NOT NULL,
-      fetched INTEGER NOT NULL DEFAULT 0,added INTEGER NOT NULL DEFAULT 0,
-      message TEXT,created_at TEXT NOT NULL)""")
     c.commit()
     return c
 
@@ -263,7 +264,7 @@ def attach_knowledge_routes(app, ns):
     def ingest_wikipedia(authorization: str = Header(default="")):
         # Protect the network- and database-consuming trigger from anonymous requests.
         secret = os.getenv("CRON_SECRET", "")
-        if not secret or authorization != "Bearer " + secret:
+        if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
             raise HTTPException(401, "Unauthorized")
         # Same bounded collector is also called by the scheduled job.
         result = collect_wikipedia_batch(ns)
