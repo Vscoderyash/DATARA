@@ -23,6 +23,16 @@ class BrainRankingTests(unittest.TestCase):
         result = rank_records("machine learning", rows, feedback={"b":1})
         self.assertEqual(result[0]["id"], "b")
 
+    def test_concept_alias_expansion_finds_related_phrase(self):
+        rows = [
+            {"id":"a","title":"Artificial intelligence research","summary":"New systems","quality_score":80},
+            {"id":"b","title":"Ocean weather report","summary":"Unrelated topic","quality_score":90},
+        ]
+        result = rank_records("AI", rows)
+        self.assertEqual(result[0]["id"], "a")
+        self.assertTrue(result[0]["concept_match_terms"])
+        self.assertTrue(result[0]["direct_match_terms"] == [])
+
     def test_empty_match_returns_empty(self):
         self.assertEqual(rank_records("astronomy", [{"id":"x","title":"cooking"}]), [])
 
