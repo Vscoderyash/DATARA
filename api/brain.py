@@ -9,7 +9,7 @@ from fastapi import Header, HTTPException, Query
 
 
 def terms(text):
-    stopwords = {"and", "the", "for", "with", "from", "that", "this", "are", "was", "were", "you", "your", "into", "about", "am", "an", "is", "to", "of", "in", "on", "at", "by", "as", "be", "or", "it"}
+    stopwords = {"and", "the", "for", "with", "from", "that", "this", "are", "was", "were", "you", "your", "into", "about", "am", "an", "is", "to", "of", "in", "on", "at", "by", "as", "be", "or", "it", "what", "how", "does", "did", "can", "could", "would", "should", "will", "do", "me", "my", "please", "tell", "show", "give", "find", "explain", "define", "who", "when", "where", "why", "which", "a", "i"}
     return {word for word in re.findall(r"[a-z0-9]+", str(text or "").lower()) if len(word) > 1 and word not in stopwords}
 
 
@@ -22,8 +22,13 @@ def rank_records(query, records, feedback=None, limit=10):
     for record in records:
         title = str(record.get("title") or "")
         summary = str(record.get("summary") or "")
-        haystack = terms(title + " " + summary + " " + " ".join(record.get("tags") or []))
-        overlap = len(wanted & haystack)
+        title_terms = terms(title)
+        summary_terms = terms(summary)
+        tag_terms = terms(" ".join(record.get("tags") or []))
+        overlap_title = len(wanted & title_terms)
+        overlap_summary = len(wanted & summary_terms)
+        overlap_tags = len(wanted & tag_terms)
+        overlap = overlap_title + overlap_summary + overlap_tags
         if not overlap:
             continue
         quality = max(0, min(100, int(record.get("quality_score") or 0))) / 100
@@ -38,10 +43,14 @@ def rank_records(query, records, feedback=None, limit=10):
         except (TypeError, ValueError):
             pass
         vote = max(-2, min(2, int(feedback.get(str(record.get("id")), 0))))
-        score = overlap * 10 + quality * 2 + freshness + vote * 1.5
+        title_phrase = " ".join(sorted(wanted))
+        normalized_title = " ".join(re.findall(r"[a-z0-9]+", title.lower()))
+        phrase_bonus = 12 if title_phrase and title_phrase in normalized_title else 0
+        score = overlap_title * 14 + overlap_summary * 5 + overlap_tags * 2 + phrase_bonus + quality * 2 + freshness + vote * 1.5
         item = dict(record)
         item["brain_score"] = round(score, 3)
-        item["match_terms"] = sorted(wanted & haystack)
+        item["match_terms"] = sorted((wanted & title_terms) | (wanted & summary_terms) | (wanted & tag_terms))
+        item["relevance_breakdown"] = {"title_matches":overlap_title,"summary_matches":overlap_summary,"tag_matches":overlap_tags,"phrase_bonus":phrase_bonus}
         ranked.append(item)
     ranked.sort(key=lambda item: (item["brain_score"], item.get("quality_score") or 0), reverse=True)
     return ranked[:max(1, min(int(limit), 20))]
