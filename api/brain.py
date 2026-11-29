@@ -83,11 +83,22 @@ def attach_personal_brain(app, namespace):
     legacy_search = namespace["search_user"]
 
     def brain_search_user(uid, query, limit=8):
-        candidates = legacy_search(uid, query, min(max(int(limit) * 5, 20), 100))
+        query_terms = sorted(terms(query))
+        if not query_terms:
+            return []
+        clauses = []
+        params = [uid]
+        for term in query_terms:
+            clauses.append("(lower(title) LIKE ? OR lower(COALESCE(summary,'')) LIKE ? OR lower(COALESCE(tags_json,'')) LIKE ?)")
+            params.extend(["%" + term + "%"] * 3)
+        params.append(min(max(int(limit) * 5, 20), 100))
         conn = namespace["db"]()
         try:
-            rows = conn.execute("SELECT record_id, SUM(rating) FROM datara_personal_feedback WHERE user_id=? GROUP BY record_id", [uid]).fetchall()
-            feedback = {row[0]: row[1] for row in rows}
+            rows = conn.execute("SELECT id,title,summary,url,source,category,published,collected_at,quality_score FROM datara_personal_records WHERE user_id=? AND (" + " OR ".join(clauses) + ") ORDER BY collected_at DESC LIMIT ?", params).fetchall()
+            keys = ["id","title","summary","url","source","category","published","collected_at","quality_score"]
+            candidates = [dict(zip(keys, row)) for row in rows]
+            feedback_rows = conn.execute("SELECT record_id, SUM(rating) FROM datara_personal_feedback WHERE user_id=? GROUP BY record_id", [uid]).fetchall()
+            feedback = {row[0]: row[1] for row in feedback_rows}
         finally:
             conn.close()
         return rank_records(query, candidates, feedback=feedback, limit=limit)
