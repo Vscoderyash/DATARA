@@ -4,6 +4,7 @@ Wikipedia is ingested in bounded batches; this is deliberately not a full dump
 mirror. Each batch is resumable and deduplicated in the existing Turso records table.
 """
 import hashlib
+import hmac
 import json
 import os
 import time
@@ -24,20 +25,24 @@ WIKI_CATEGORIES = [
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
-def _conn(ns):
+def _conn(ns, seed_sources=False, ensure_schema=True):
     if not ns["turso_configured"]():
         raise RuntimeError("Durable Turso storage is required for the knowledge collector.")
     c = ns["turso_connect"]()
-    ns["ensure_turso_schema"](c)
+    if ensure_schema:
+        ns["ensure_turso_schema"](c)
     c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_state(
       state_key TEXT PRIMARY KEY,state_value TEXT NOT NULL,updated_at TEXT NOT NULL)""")
     c.execute("""CREATE TABLE IF NOT EXISTS datara_shared_sources(
       source_name TEXT PRIMARY KEY,url TEXT NOT NULL,category TEXT NOT NULL,source_type TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'not_checked',checked_at TEXT,item_count INTEGER NOT NULL DEFAULT 0,error TEXT)""")
-    for source in SOURCE_DIRECTORY:
-        source_type = "topic_search" if source["name"].startswith("Google News:") else "publisher_rss"
-        c.execute("""INSERT OR IGNORE INTO datara_shared_sources(source_name,url,category,source_type)
-          VALUES(?,?,?,?)""", [source["name"], source["url"], source["category"], source_type])
+    if seed_sources:
+        existing_count = c.execute("SELECT COUNT(*) FROM datara_shared_sources").fetchone()[0]
+        if existing_count < len(SOURCE_DIRECTORY):
+            for source in SOURCE_DIRECTORY:
+                source_type = "topic_search" if source["name"].startswith("Google News:") else "publisher_rss"
+                c.execute("""INSERT OR IGNORE INTO datara_shared_sources(source_name,url,category,source_type)
+                  VALUES(?,?,?,?)""", [source["name"], source["url"], source["category"], source_type])
     c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_events(
       id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT NOT NULL,status TEXT NOT NULL,
       fetched INTEGER NOT NULL DEFAULT 0,added INTEGER NOT NULL DEFAULT 0,
@@ -135,7 +140,7 @@ def collect_wikipedia_batch(ns, limit=35):
 
 def collect_source_batch(ns, limit=5):
     """Collect a bounded, resumable slice of the shared source registry."""
-    c = _conn(ns)
+    c = _conn(ns, seed_sources=True)
     fetched = added = 0
     errors = []
     try:
@@ -184,7 +189,7 @@ def collect_source_batch(ns, limit=5):
 
 
 def source_registry(ns):
-    c = _conn(ns)
+    c = _conn(ns, seed_sources=True)
     try:
         rows = c.execute("SELECT source_name,url,category,source_type,status,checked_at,item_count,error FROM datara_shared_sources ORDER BY source_type,category,source_name").fetchall()
         return {"count":len(SOURCE_DIRECTORY),
@@ -205,7 +210,8 @@ def ingestion_status(ns):
     if not ns["turso_configured"]():
         result["storage"]="runtime-memory"
         return result
-    c = _conn(ns)
+    # This endpoint is polled frequently: skip schema DDL and source seeding.
+    c = _conn(ns, seed_sources=False, ensure_schema=False)
     try:
         total = c.execute("SELECT COUNT(*) FROM records").fetchone()[0]
         wiki = c.execute("SELECT COUNT(*) FROM records WHERE source='Wikipedia'").fetchone()[0]
@@ -246,7 +252,7 @@ def attach_knowledge_routes(app, ns):
     @app.post("/api/ingestion/sources")
     def ingest_source_batch(authorization: str = Header(default="")):
         secret = os.getenv("CRON_SECRET", "")
-        if not secret or authorization != "Bearer " + secret:
+        if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
             raise HTTPException(401, "Unauthorized")
         try:
             return collect_source_batch(ns, limit=5)
