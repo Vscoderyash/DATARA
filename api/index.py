@@ -71,11 +71,13 @@ def record_from_row(row):
     except Exception: item["tags"]=[]
     return item
 
-def load_records(limit=200):
+def load_records(limit=200, conn=None):
     if not turso_configured(): return []
-    conn=None
+    owns_connection = conn is None
     try:
-        conn=turso_connect(); ensure_turso_schema(conn)
+        if conn is None:
+            conn=turso_connect()
+            ensure_turso_schema(conn)
         rows=conn.execute("SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json FROM records ORDER BY collected_at DESC LIMIT ?",[limit]).fetchall()
         out=[]
         for row in rows:
@@ -85,7 +87,7 @@ def load_records(limit=200):
     except Exception as e:
         print("Turso read failed:",clean(str(e))[:300]); return []
     finally:
-        if conn is not None:
+        if owns_connection and conn is not None:
             try: conn.close()
             except Exception: pass
 
@@ -182,6 +184,7 @@ def health():
             conn=turso_connect()
             ensure_turso_schema(conn)
             db_records=conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+            load_records(limit=200, conn=conn)
             db_connected=True
         except Exception as e:
             db_error=type(e).__name__
