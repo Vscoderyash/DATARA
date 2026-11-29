@@ -193,7 +193,8 @@ def collect():
             if not persist_records(items): persistence_ok=False
         except Exception as e:
             message=(clean(str(e)) or type(e).__name__)[:240]; source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}; errors.append({"source":source["name"],"error":message})
-    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured() and persistence_ok}
+    wiki_result = collect_wikipedia_batch(globals())
+    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"wikipedia":wiki_result,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured() and persistence_ok}
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):
     if turso_configured():
@@ -425,3 +426,5 @@ def scheduled_collect(authorization: str = Header(default="")):
 # Brain 2.0 shared intelligence routes; legacy endpoints remain unchanged.
 from api.brain import attach_shared_brain
 attach_shared_brain(app, globals())
+from api.knowledge import collect_wikipedia_batch, attach_knowledge_routes
+attach_knowledge_routes(app, globals())
