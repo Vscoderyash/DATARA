@@ -4,6 +4,7 @@ This module does not train or call a foundation model. It improves retrieval usi
 record quality, lexical relevance, freshness, and explicitly submitted feedback.
 """
 import re
+import math
 from datetime import datetime, timezone
 from fastapi import Header, HTTPException, Query
 
@@ -14,23 +15,36 @@ def terms(text):
 
 
 def rank_records(query, records, feedback=None, limit=10):
-    """Rank records without external services; return copies with explainable scores."""
+    """Corpus-aware IDF ranking with field weights, freshness and feedback."""
     wanted = terms(query)
     feedback = feedback or {}
-    ranked = []
-    now = datetime.now(timezone.utc)
-    for record in records:
-        title = str(record.get("title") or "")
-        summary = str(record.get("summary") or "")
-        title_terms = terms(title)
-        summary_terms = terms(summary)
+    corpus = list(records)
+    if not wanted or not corpus:
+        return []
+    tokenized = []
+    document_frequency = {term: 0 for term in wanted}
+    for record in corpus:
+        title_terms = terms(record.get("title") or "")
+        summary_terms = terms(record.get("summary") or "")
         tag_terms = terms(" ".join(record.get("tags") or []))
-        overlap_title = len(wanted & title_terms)
-        overlap_summary = len(wanted & summary_terms)
-        overlap_tags = len(wanted & tag_terms)
-        overlap = overlap_title + overlap_summary + overlap_tags
-        if not overlap:
+        all_terms = title_terms | summary_terms | tag_terms
+        for term in wanted:
+            if term in all_terms:
+                document_frequency[term] += 1
+        tokenized.append((title_terms, summary_terms, tag_terms))
+    total_docs = len(corpus)
+    idf = {term: math.log(1 + (total_docs - df + 0.5) / (df + 0.5)) for term, df in document_frequency.items()}
+    now = datetime.now(timezone.utc)
+    ranked = []
+    for record, (title_terms, summary_terms, tag_terms) in zip(corpus, tokenized):
+        title_hits = wanted & title_terms
+        summary_hits = wanted & summary_terms
+        tag_hits = wanted & tag_terms
+        matched = title_hits | summary_hits | tag_hits
+        if not matched:
             continue
+        lexical = sum(idf[t] * (3.0 * (t in title_hits) + 1.0 * (t in summary_hits) + 0.35 * (t in tag_hits)) for t in wanted)
+        lexical /= max(1.0, len(wanted) ** 0.5)
         quality = max(0, min(100, int(record.get("quality_score") or 0))) / 100
         freshness = 0.0
         stamp = record.get("published") or record.get("collected_at")
@@ -43,14 +57,14 @@ def rank_records(query, records, feedback=None, limit=10):
         except (TypeError, ValueError):
             pass
         vote = max(-2, min(2, int(feedback.get(str(record.get("id")), 0))))
-        title_phrase = " ".join(sorted(wanted))
-        normalized_title = " ".join(re.findall(r"[a-z0-9]+", title.lower()))
-        phrase_bonus = 12 if title_phrase and title_phrase in normalized_title else 0
-        score = overlap_title * 14 + overlap_summary * 5 + overlap_tags * 2 + phrase_bonus + quality * 2 + freshness + vote * 1.5
+        normalized_query = " ".join(re.findall(r"[a-z0-9]+", str(query).lower()))
+        normalized_title = " ".join(re.findall(r"[a-z0-9]+", str(record.get("title") or "").lower()))
+        phrase_bonus = 1.5 if normalized_query and normalized_query in normalized_title else 0.0
+        score = lexical + quality * 0.5 + freshness * 0.25 + vote * 0.2 + phrase_bonus
         item = dict(record)
-        item["brain_score"] = round(score, 3)
-        item["match_terms"] = sorted((wanted & title_terms) | (wanted & summary_terms) | (wanted & tag_terms))
-        item["relevance_breakdown"] = {"title_matches":overlap_title,"summary_matches":overlap_summary,"tag_matches":overlap_tags,"phrase_bonus":phrase_bonus}
+        item["brain_score"] = round(score, 6)
+        item["match_terms"] = sorted(matched)
+        item["relevance_breakdown"] = {"idf_weighted_lexical": round(lexical, 6), "title_matches": len(title_hits), "summary_matches": len(summary_hits), "tag_matches": len(tag_hits), "quality_bonus": round(quality * 0.5, 4), "freshness_bonus": round(freshness * 0.25, 4), "feedback_bonus": round(vote * 0.2, 4), "phrase_bonus": phrase_bonus}
         ranked.append(item)
     ranked.sort(key=lambda item: (item["brain_score"], item.get("quality_score") or 0), reverse=True)
     return ranked[:max(1, min(int(limit), 20))]
