@@ -86,3 +86,20 @@ Run Brain 2.0 unit tests with:
 ```bash
 python -m unittest discover -s tests -p 'test_brain.py' -v
 ```
+
+
+## Incremental knowledge ingestion (2.1)
+
+- The shared collector now runs every 15 minutes and includes a bounded Wikipedia category batch.
+- Wikipedia ingestion starts with 20 broad categories and stores plain-text introductory extracts with canonical source URLs. It uses MediaWiki continuation tokens, so batches resume instead of restarting.
+- Each batch is capped at 35 pages, deduplicated by Wikipedia page ID and stored in the existing Turso `records` table. Existing rows and personal records are not deleted.
+- `GET /api/ingestion/status` reports the actual Wikipedia record count and latest ingestion event.
+- `POST /api/ingestion/wikipedia` requests one additional batch.
+- `GET /v1/models` and `POST /v1/chat/completions` provide an OpenAI-shaped **retrieval bridge** called `datara-brain`. It returns source-attributed DATARA context; it is not a language model and does not generate independent reasoning by itself.
+- The dashboard's data-flow animation is tied to an ingestion event with status `running`; it is not a decorative always-on animation.
+
+### Important coverage limits
+
+This is not a complete Wikipedia mirror. It indexes introductory extracts from selected categories in small scheduled batches. A complete Wikipedia import requires a dedicated bulk-import worker, substantial storage, and ongoing dump processing; a Vercel serverless request is not suitable for importing the entire encyclopedia. The 1,000-website directory is a target, not a currently populated or verified source count. The current shared publisher feeds remain the existing five RSS feeds. Do not interpret a target count as live coverage.
+
+The retrieval bridge does not remove Claude/ChatGPT usage limits or replace their language models. For Claude Desktop, use an MCP-compatible connection; for another client, use its supported custom OpenAI-compatible endpoint or tool/connector mechanism. DATARA itself does not require a third-party model API key to collect or retrieve data.
