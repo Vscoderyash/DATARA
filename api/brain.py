@@ -171,9 +171,9 @@ def attach_shared_brain(app, namespace):
                     conn.close()
         values = list(records.values())
         ready = sum(1 for item in values if len(str(item.get("summary") or "")) >= 120 and int(item.get("quality_score") or 0) >= 70)
-        return {"brain_version": "2.0", "scope": "shared", "records": count,
+        return {"brain_version": "2.1", "scope": "shared", "records": count,
                 "indexed_in_memory": len(values), "training_candidates_loaded": ready,
-                "retrieval": "quality+relevance+freshness", "model_training": "not_started",
+                "retrieval": "hybrid lexical+concept-alias+TF-IDF-cosine+freshness", "model_training": "not_started",
                 "fine_tuning": "disabled_until_explicit_approval", "external_ai_calls": 0}
 
     @app.get("/api/brain/search")
