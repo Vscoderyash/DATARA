@@ -117,3 +117,8 @@ The shared Brain now uses the same curated source directory as the personal coll
 - Retrieval query normalization removes common question words and ranking now gives stronger weight to title matches than incidental summary matches.
 
 The configured feed streams are not 1,000 independent websites. The 1,000-source target remains future work and must be populated with verified publishers and official feeds before being counted as achieved.
+
+
+## Hybrid retrieval (Brain 2.1)
+
+Shared and personal retrieval combine explicit concept aliases, field-weighted lexical ranking, corpus-aware IDF, sparse TF-IDF cosine similarity, freshness, quality, and personal feedback. The vector layer is calculated from words and adjacent word pairs at request time; it is a lightweight sparse vector model, not a neural embedding model and does not claim deep semantic understanding. A separately hosted embedding model can be added later without coupling knowledge ingestion to model training.
