@@ -103,3 +103,17 @@ python -m unittest discover -s tests -p 'test_brain.py' -v
 This is not a complete Wikipedia mirror. It indexes introductory extracts from selected categories in small scheduled batches. A complete Wikipedia import requires a dedicated bulk-import worker, substantial storage, and ongoing dump processing; a Vercel serverless request is not suitable for importing the entire encyclopedia. The 1,000-website directory is a target, not a currently populated or verified source count. The current shared publisher feeds remain the existing five RSS feeds. Do not interpret a target count as live coverage.
 
 The retrieval bridge does not remove Claude/ChatGPT usage limits or replace their language models. For Claude Desktop, use an MCP-compatible connection; for another client, use its supported custom OpenAI-compatible endpoint or tool/connector mechanism. DATARA itself does not require a third-party model API key to collect or retrieve data.
+
+
+## Shared source registry and ingestion
+
+The shared Brain now uses the same curated source directory as the personal collector:
+- 25 publisher/research RSS feeds
+- 80 Google News topic-search RSS streams
+- 105 configured feed streams total; topic searches are not separate publishers and do not provide unrestricted Google Search access.
+- The scheduled shared collector processes five registry streams per run, alongside the legacy five-feed refresh and one bounded Wikipedia batch.
+- The source directory is visible at `GET /api/sources/registry`; actual collection health and coverage are reported by `GET /api/ingestion/status`.
+- `POST /api/ingestion/sources` is protected by the Vercel `CRON_SECRET` bearer token.
+- Retrieval query normalization removes common question words and ranking now gives stronger weight to title matches than incidental summary matches.
+
+The configured feed streams are not 1,000 independent websites. The 1,000-source target remains future work and must be populated with verified publishers and official feeds before being counted as achieved.
