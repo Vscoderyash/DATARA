@@ -197,9 +197,16 @@ def ingestion_status(ns):
         total = c.execute("SELECT COUNT(*) FROM records").fetchone()[0]
         wiki = c.execute("SELECT COUNT(*) FROM records WHERE source='Wikipedia'").fetchone()[0]
         last = c.execute("SELECT source,status,fetched,added,created_at,message FROM datara_ingestion_events ORDER BY id DESC LIMIT 1").fetchone()
-        source_counts = c.execute("SELECT source_type,COUNT(*),SUM(CASE WHEN status='healthy' THEN 1 ELSE 0 END) FROM datara_shared_sources GROUP BY source_type").fetchall()
+        source_counts = c.execute("""SELECT source_type,COUNT(*),
+          SUM(CASE WHEN status!='not_checked' THEN 1 ELSE 0 END),
+          SUM(CASE WHEN status='healthy' THEN 1 ELSE 0 END),
+          SUM(CASE WHEN status='error' THEN 1 ELSE 0 END)
+          FROM datara_shared_sources GROUP BY source_type""").fetchall()
+        checked = sum(int(x[2] or 0) for x in source_counts)
+        healthy = sum(int(x[3] or 0) for x in source_counts)
+        failed = sum(int(x[4] or 0) for x in source_counts)
         result.update({"storage":"turso","total_records":total,"wikipedia_records":wiki,
-          "source_registry":{"total":len(SOURCE_DIRECTORY),"publisher_rss":sum(1 for x in SOURCE_DIRECTORY if not x["name"].startswith("Google News:")),"topic_search":sum(1 for x in SOURCE_DIRECTORY if x["name"].startswith("Google News:")),"checked":sum(int(x[2] or 0) for x in source_counts)},
+          "source_registry":{"total":len(SOURCE_DIRECTORY),"publisher_rss":sum(1 for x in SOURCE_DIRECTORY if not x["name"].startswith("Google News:")),"topic_search":sum(1 for x in SOURCE_DIRECTORY if x["name"].startswith("Google News:")),"checked":checked,"healthy":healthy,"errors":failed,"not_checked":len(SOURCE_DIRECTORY)-checked},
           "last_event":dict(zip(["source","status","fetched","added","at","message"],last)) if last else None})
         return result
     finally:
@@ -234,8 +241,12 @@ def attach_knowledge_routes(app, ns):
             raise HTTPException(503, ns["clean"](exc)[:180])
 
     @app.post("/api/ingestion/wikipedia")
-    def ingest_wikipedia():
-        # Manual bounded batch; same collector is also called by the scheduled job.
+    def ingest_wikipedia(authorization: str = Header(default="")):
+        # Protect the network- and database-consuming trigger from anonymous requests.
+        secret = os.getenv("CRON_SECRET", "")
+        if not secret or authorization != "Bearer " + secret:
+            raise HTTPException(401, "Unauthorized")
+        # Same bounded collector is also called by the scheduled job.
         result = collect_wikipedia_batch(ns)
         if result.get("error"):
             raise HTTPException(503, result["error"])
