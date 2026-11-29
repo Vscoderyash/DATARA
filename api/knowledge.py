@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from api.brain import rank_records
+from api.personal import SOURCES as SOURCE_DIRECTORY
 
 WIKI_CATEGORIES = [
     "Science", "Technology", "History", "Mathematics", "Physics",
@@ -30,6 +31,13 @@ def _conn(ns):
     ns["ensure_turso_schema"](c)
     c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_state(
       state_key TEXT PRIMARY KEY,state_value TEXT NOT NULL,updated_at TEXT NOT NULL)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_shared_sources(
+      source_name TEXT PRIMARY KEY,url TEXT NOT NULL,category TEXT NOT NULL,source_type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'not_checked',checked_at TEXT,item_count INTEGER NOT NULL DEFAULT 0,error TEXT)""")
+    for source in SOURCE_DIRECTORY:
+        source_type = "topic_search" if source["name"].startswith("Google News:") else "publisher_rss"
+        c.execute("""INSERT OR IGNORE INTO datara_shared_sources(source_name,url,category,source_type)
+          VALUES(?,?,?,?)""", [source["name"], source["url"], source["category"], source_type])
     c.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_events(
       id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT NOT NULL,status TEXT NOT NULL,
       fetched INTEGER NOT NULL DEFAULT 0,added INTEGER NOT NULL DEFAULT 0,
@@ -124,6 +132,55 @@ def collect_wikipedia_batch(ns, limit=35):
         return {"source":"Wikipedia","fetched":0,"added":0,"persisted":False,"error":message}
     finally:
         c.close()
+
+def collect_source_batch(ns, limit=5):
+    """Collect a bounded, resumable slice of the shared source registry."""
+    c = _conn(ns)
+    fetched = added = 0
+    errors = []
+    try:
+        cursor = int(_state(c, "shared_source_cursor", "0")) % len(SOURCE_DIRECTORY)
+        batch = [SOURCE_DIRECTORY[(cursor + i) % len(SOURCE_DIRECTORY)]
+                 for i in range(min(max(1, int(limit)), len(SOURCE_DIRECTORY)))]
+        for source in batch:
+            try:
+                items = ns["parse_feed"](source)
+                ids = [item["id"] for item in items if item.get("id")]
+                existing = set()
+                if ids:
+                    marks = ",".join("?" for _ in ids)
+                    rows = c.execute("SELECT id FROM records WHERE id IN (" + marks + ")", ids).fetchall()
+                    existing = {row[0] for row in rows}
+                added += sum(1 for item in items if item.get("id") not in existing)
+                fetched += len(items)
+                if not ns["persist_records"](items):
+                    raise RuntimeError("Turso persistence failed")
+                c.execute("UPDATE datara_shared_sources SET status='healthy',checked_at=?,item_count=?,error=NULL WHERE source_name=?",
+                          [_now(), len(items), source["name"]])
+            except Exception as exc:
+                message = (ns["clean"](exc) or type(exc).__name__)[:180]
+                errors.append({"source": source["name"], "error": message})
+                c.execute("UPDATE datara_shared_sources SET status='error',checked_at=?,error=? WHERE source_name=?",
+                          [_now(), message, source["name"]])
+        next_cursor = (cursor + len(batch)) % len(SOURCE_DIRECTORY)
+        _set_state(c, "shared_source_cursor", next_cursor)
+        c.commit()
+        return {"attempted":len(batch),"fetched":fetched,"added":added,"next_cursor":next_cursor,"errors":errors}
+    finally:
+        c.close()
+
+
+def source_registry(ns):
+    c = _conn(ns)
+    try:
+        rows = c.execute("SELECT source_name,url,category,source_type,status,checked_at,item_count,error FROM datara_shared_sources ORDER BY source_type,category,source_name").fetchall()
+        return {"count":len(SOURCE_DIRECTORY),
+                "publisher_rss":sum(1 for x in SOURCE_DIRECTORY if not x["name"].startswith("Google News:")),
+                "topic_search":sum(1 for x in SOURCE_DIRECTORY if x["name"].startswith("Google News:")),
+                "sources":[dict(zip(["name","url","category","type","status","checked_at","items","error"],row)) for row in rows]}
+    finally:
+        c.close()
+
 
 def ingestion_status(ns):
     result = {"pipeline":"incremental","wikipedia_categories":len(WIKI_CATEGORIES),
