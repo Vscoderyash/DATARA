@@ -84,5 +84,5 @@ Collection and retrieval improvements run without paid model calls. The brain en
 Run Brain 2.0 unit tests with:
 
 ```bash
-python -m unittest tests.test_brain -v
+python -m unittest discover -s tests -p 'test_brain.py' -v
 ```
