@@ -35,6 +35,10 @@
       "status": 307
     },
     {
+      "src": "/v1/(.*)",
+      "dest": "/api/index.py"
+    },
+    {
       "src": "/api/(.*)",
       "dest": "/api/index.py"
     },
