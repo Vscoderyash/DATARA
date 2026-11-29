@@ -74,8 +74,6 @@ def db():
     c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_feedback(
       user_id TEXT NOT NULL,record_id TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating IN (-1,1)),
       updated_at TEXT NOT NULL,PRIMARY KEY(user_id,record_id))""")
-    c.execute("""CREATE TABLE IF NOT EXISTS datara_registration_limits(
-      ip_hash TEXT PRIMARY KEY,window_started TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)""")
     c.execute("INSERT OR IGNORE INTO datara_personal_cursor(id,last_user_id) VALUES(1,'')")
     c.commit()
     return c
@@ -223,6 +221,8 @@ def register(request: FastAPIRequest):
     ip_hash = hmac.new(salt.encode(), client_ip.encode(), hashlib.sha256).hexdigest()
     current = datetime.now(timezone.utc)
     c=db()
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_registration_limits(
+      ip_hash TEXT PRIMARY KEY,window_started TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)""")
     limit = c.execute("SELECT window_started,attempts FROM datara_registration_limits WHERE ip_hash=?",
                       [ip_hash]).fetchone()
     if limit:
