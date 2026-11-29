@@ -61,9 +61,12 @@ def _set_state(c, key, value):
       state_value=excluded.state_value,updated_at=excluded.updated_at""", [key, str(value), _now()])
 
 def collect_wikipedia_batch(ns, limit=35):
-    """Fetch one resumable category-members batch, store plain-text intros only."""
-    c = _conn(ns)
+    """Fetch outside a DB session; use short-lived connections only for SQL work."""
+    c = None
+    run_id = None
+    category = "unknown"
     try:
+        c = _conn(ns)
         index = int(_state(c, "wiki_category_index", "0")) % len(WIKI_CATEGORIES)
         category = WIKI_CATEGORIES[index]
         cont = _state(c, "wiki_continue", "")
@@ -76,8 +79,14 @@ def collect_wikipedia_batch(ns, limit=35):
         if cont:
             try: params.update(json.loads(cont))
             except Exception: params["gcmcontinue"] = cont
-        run_id = c.execute("INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)", ["Wikipedia · " + category, "running", 0, 0, "Fetching category batch", _now()]).lastrowid
+        run_id = c.execute(
+            "INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)",
+            ["Wikipedia · " + category, "running", 0, 0, "Fetching category batch", _now()]
+        ).lastrowid
         c.commit()
+        c.close()
+        c = None
+
         req = Request("https://en.wikipedia.org/w/api.php?" + urlencode(params),
           headers={"User-Agent":"DATARA/2.2 (https://datara-xi.vercel.app/; public knowledge index)"})
         with urlopen(req, timeout=18) as response:
@@ -99,14 +108,13 @@ def collect_wikipedia_batch(ns, limit=35):
               "content_hash":hashlib.sha256((title+summary).encode()).hexdigest(),
               "tags":[category.lower().replace("_"," "),"wikipedia"]
             })
-        # Count genuinely new page IDs before the idempotent upsert.
+
+        c = _conn(ns)
         existing_ids = set()
         if items:
             placeholders = ",".join("?" for _ in items)
-            rows = c.execute(
-                "SELECT id FROM records WHERE id IN (" + placeholders + ")",
-                [x["id"] for x in items]
-            ).fetchall()
+            rows = c.execute("SELECT id FROM records WHERE id IN (" + placeholders + ")",
+                             [x["id"] for x in items]).fetchall()
             existing_ids = {row[0] for row in rows}
         added = sum(1 for item in items if item["id"] not in existing_ids)
         saved = ns["persist_records"](items, conn=c)
@@ -118,33 +126,49 @@ def collect_wikipedia_batch(ns, limit=35):
             _set_state(c, "wiki_category_index", (index + 1) % len(WIKI_CATEGORIES))
         _set_state(c, "wiki_last_category", category)
         _set_state(c, "wiki_last_fetched", len(items))
-        _set_state(c, "wiki_last_added", added)
+        _set_state(c, "wiki_last_added", added if saved else 0)
         _set_state(c, "wiki_last_at", _now())
         c.execute("UPDATE datara_ingestion_events SET status=?,fetched=?,added=?,message=? WHERE id=?",
-          ["healthy" if saved else "storage_error", len(items), added, "Resumable category batch", run_id])
+          ["healthy" if saved else "storage_error", len(items), added if saved else 0,
+           "Resumable category batch" if saved else "Turso persistence failed", run_id])
         c.commit()
-        return {"source":"Wikipedia","category":category,"fetched":len(items),"added":added,
-                "persisted":bool(saved),"has_more_in_category":bool(next_tokens),"collected_at":_now()}
+        return {"source":"Wikipedia","category":category,"fetched":len(items),
+                "added":added if saved else 0,"persisted":bool(saved),
+                "has_more_in_category":bool(next_tokens),"collected_at":_now()}
     except Exception as exc:
         message = (ns["clean"](exc) or type(exc).__name__)[:180]
+        if c is not None:
+            try: c.close()
+            except Exception: pass
+            c = None
         try:
-            if "run_id" in locals():
-                c.execute("UPDATE datara_ingestion_events SET status=?,message=? WHERE id=?", ["error", message, run_id])
+            c = _conn(ns)
+            if run_id is not None:
+                c.execute("UPDATE datara_ingestion_events SET status=?,message=? WHERE id=?",
+                          ["error", message, run_id])
             else:
-                c.execute("INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)", ["Wikipedia","error",0,0,message,_now()])
+                c.execute("INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at) VALUES(?,?,?,?,?,?)",
+                          ["Wikipedia","error",0,0,message,_now()])
             c.commit()
         except Exception:
             pass
-        return {"source":"Wikipedia","fetched":0,"added":0,"persisted":False,"error":message}
+        return {"source":"Wikipedia","category":category,"fetched":0,"added":0,
+                "persisted":False,"error":message}
     finally:
-        c.close()
+        if c is not None:
+            try: c.close()
+            except Exception: pass
+
 
 def collect_source_batch(ns, limit=5):
-    """Collect a bounded, resumable slice of the shared source registry."""
-    c = _conn(ns, seed_sources=True)
-    fetched = added = 0
+    """Fetch feeds without an open DB session, then persist in one short batch."""
+    c = None
+    run_id = None
+    fetched = 0
+    added = 0
     errors = []
     try:
+        c = _conn(ns, seed_sources=True)
         cursor = int(_state(c, "shared_source_cursor", "0")) % len(SOURCE_DIRECTORY)
         batch = [SOURCE_DIRECTORY[(cursor + i) % len(SOURCE_DIRECTORY)]
                  for i in range(min(max(1, int(limit)), len(SOURCE_DIRECTORY)))]
@@ -153,40 +177,82 @@ def collect_source_batch(ns, limit=5):
             ["Source registry", "running", 0, 0, "Checking " + str(len(batch)) + " configured streams", _now()]
         ).lastrowid
         c.commit()
+        c.close()
+        c = None
+
+        fetched_by_source = []
         for source in batch:
             try:
                 items = ns["parse_feed"](source)
-                ids = [item["id"] for item in items if item.get("id")]
-                existing = set()
-                if ids:
-                    marks = ",".join("?" for _ in ids)
-                    rows = c.execute("SELECT id FROM records WHERE id IN (" + marks + ")", ids).fetchall()
-                    existing = {row[0] for row in rows}
-                added += sum(1 for item in items if item.get("id") not in existing)
+                fetched_by_source.append((source, items))
                 fetched += len(items)
-                if not ns["persist_records"](items, conn=c):
-                    raise RuntimeError("Turso persistence failed")
-                c.execute("UPDATE datara_shared_sources SET status='healthy',checked_at=?,item_count=?,error=NULL WHERE source_name=?",
-                          [_now(), len(items), source["name"]])
             except Exception as exc:
                 message = (ns["clean"](exc) or type(exc).__name__)[:180]
                 errors.append({"source": source["name"], "error": message})
+
+        all_items = [item for _, items in fetched_by_source for item in items]
+        c = _conn(ns)
+        incoming_ids = sorted({item["id"] for item in all_items if item.get("id")})
+        existing = set()
+        if incoming_ids:
+            marks = ",".join("?" for _ in incoming_ids)
+            rows = c.execute("SELECT id FROM records WHERE id IN (" + marks + ")", incoming_ids).fetchall()
+            existing = {row[0] for row in rows}
+        new_count = len(set(incoming_ids) - existing)
+        saved = ns["persist_records"](all_items, conn=c) if all_items else True
+        if saved:
+            added = new_count
+        else:
+            for source, _ in fetched_by_source:
+                errors.append({"source": source["name"], "error": "Turso persistence failed"})
+
+        error_names = {item["source"] for item in errors}
+        healthy_count = 0
+        for source, items in fetched_by_source:
+            if source["name"] in error_names or not saved:
+                message = next((x["error"] for x in errors if x["source"] == source["name"]),
+                               "Turso persistence failed")
                 c.execute("UPDATE datara_shared_sources SET status='error',checked_at=?,error=? WHERE source_name=?",
                           [_now(), message, source["name"]])
+            else:
+                healthy_count += 1
+                c.execute("UPDATE datara_shared_sources SET status='healthy',checked_at=?,item_count=?,error=NULL WHERE source_name=?",
+                          [_now(), len(items), source["name"]])
+        for item in errors:
+            if item["source"] not in {source["name"] for source, _ in fetched_by_source}:
+                c.execute("UPDATE datara_shared_sources SET status='error',checked_at=?,error=? WHERE source_name=?",
+                          [_now(), item["error"], item["source"]])
+
         next_cursor = (cursor + len(batch)) % len(SOURCE_DIRECTORY)
         _set_state(c, "shared_source_cursor", next_cursor)
-        status = "healthy" if not errors else ("partial_error" if fetched or added else "error")
-        message = str(len(batch) - len(errors)) + "/" + str(len(batch)) + " streams healthy"
+        status = "healthy" if not errors else ("partial_error" if healthy_count else "error")
+        message = str(healthy_count) + "/" + str(len(batch)) + " streams healthy"
         if errors:
             message += "; " + str(len(errors)) + " failed"
-        c.execute(
-            "UPDATE datara_ingestion_events SET status=?,fetched=?,added=?,message=? WHERE id=?",
-            [status, fetched, added, message, run_id]
-        )
+        c.execute("UPDATE datara_ingestion_events SET status=?,fetched=?,added=?,message=? WHERE id=?",
+                  [status, fetched, added, message, run_id])
         c.commit()
-        return {"attempted":len(batch),"fetched":fetched,"added":added,"next_cursor":next_cursor,"status":status,"errors":errors}
+        return {"attempted":len(batch),"fetched":fetched,"added":added,
+                "next_cursor":next_cursor,"status":status,"errors":errors}
+    except Exception as exc:
+        message = (ns["clean"](exc) or type(exc).__name__)[:180]
+        if c is not None:
+            try: c.close()
+            except Exception: pass
+            c = None
+        try:
+            c = _conn(ns)
+            if run_id is not None:
+                c.execute("UPDATE datara_ingestion_events SET status='error',message=? WHERE id=?",
+                          [message, run_id])
+                c.commit()
+        except Exception:
+            pass
+        return {"attempted":0,"fetched":fetched,"added":0,"status":"error","errors":errors+[{"source":"Source registry","error":message}]}
     finally:
-        c.close()
+        if c is not None:
+            try: c.close()
+            except Exception: pass
 
 
 def source_registry(ns):
