@@ -1,11 +1,11 @@
-import hashlib, json, os, secrets
+import hashlib, hmac, json, os, secrets
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit, urlunsplit
 import re
 from urllib.parse import quote_plus
 import feedparser
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request as FastAPIRequest
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -74,6 +74,8 @@ def db():
     c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_feedback(
       user_id TEXT NOT NULL,record_id TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating IN (-1,1)),
       updated_at TEXT NOT NULL,PRIMARY KEY(user_id,record_id))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_registration_limits(
+      ip_hash TEXT PRIMARY KEY,window_started TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)""")
     c.execute("INSERT OR IGNORE INTO datara_personal_cursor(id,last_user_id) VALUES(1,'')")
     c.commit()
     return c
@@ -214,9 +216,34 @@ def root():
     return {"name":"DATARA Personal API","status":"ok","setup":"/claude","mcp":"/mcp"}
 
 @app.post("/api/personal/register")
-def register():
-    token="dtr_"+secrets.token_urlsafe(36); uid="usr_"+secrets.token_hex(12)
+def register(request: FastAPIRequest):
+    # Store only a keyed hash of the client address, never the raw IP.
+    client_ip = request.client.host if request.client else "unknown"
+    salt = os.getenv("TURSO_AUTH_TOKEN", "")
+    ip_hash = hmac.new(salt.encode(), client_ip.encode(), hashlib.sha256).hexdigest()
+    current = datetime.now(timezone.utc)
     c=db()
+    limit = c.execute("SELECT window_started,attempts FROM datara_registration_limits WHERE ip_hash=?",
+                      [ip_hash]).fetchone()
+    if limit:
+        try:
+            window = datetime.fromisoformat(limit[0])
+            if window.tzinfo is None:
+                window = window.replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            window = current
+        if (current - window).total_seconds() < 86400 and int(limit[1]) >= 5:
+            c.close()
+            raise HTTPException(429, "Registration limit reached. Try again tomorrow.")
+        if (current - window).total_seconds() < 86400:
+            c.execute("UPDATE datara_registration_limits SET attempts=attempts+1 WHERE ip_hash=?", [ip_hash])
+        else:
+            c.execute("UPDATE datara_registration_limits SET window_started=?,attempts=1 WHERE ip_hash=?",
+                      [current.isoformat(), ip_hash])
+    else:
+        c.execute("INSERT INTO datara_registration_limits(ip_hash,window_started,attempts) VALUES(?,?,1)",
+                  [ip_hash,current.isoformat()])
+    token="dtr_"+secrets.token_urlsafe(36); uid="usr_"+secrets.token_hex(12)
     c.execute("INSERT INTO datara_accounts(user_id,api_key_hash,key_prefix,created_at,active) VALUES(?,?,?,?,1)",
       [uid,hashlib.sha256(token.encode()).hexdigest(),token[:12],now()])
     c.execute("INSERT INTO datara_personal_state(user_id,next_source,last_collected) VALUES(?,0,NULL)",[uid])
@@ -289,7 +316,7 @@ def stats(authorization:str=Header(default="")):
 @app.get("/api/personal/cron")
 def cron(authorization:str=Header(default="")):
     secret=os.getenv("CRON_SECRET","")
-    if not secret or authorization!="Bearer "+secret:
+    if not secret or not hmac.compare_digest(authorization, "Bearer "+secret):
         raise HTTPException(401,"Unauthorized")
     c=db(); cursor=c.execute("SELECT last_user_id FROM datara_personal_cursor WHERE id=1").fetchone()[0]
     rows=c.execute("SELECT user_id FROM datara_accounts WHERE active=1 AND user_id>? ORDER BY user_id LIMIT 5",[cursor]).fetchall()
