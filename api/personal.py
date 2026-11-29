@@ -114,6 +114,13 @@ def parse_feed(source):
           "tags_json":json.dumps([source["category"].lower()])})
     return items
 
+def count_new_records(existing_ids, items):
+    """Count distinct incoming record IDs that are not already stored."""
+    existing = {str(record_id) for record_id in existing_ids if record_id}
+    incoming = {str(item.get("id")) for item in items if item.get("id")}
+    return len(incoming - existing)
+
+
 def collect_for_user(uid,count=5):
     c=db()
     state=c.execute("SELECT next_source FROM datara_personal_state WHERE user_id=?",[uid]).fetchone()
@@ -123,8 +130,14 @@ def collect_for_user(uid,count=5):
         source=SOURCES[(start+offset)%len(SOURCES)]
         try:
             items=parse_feed(source)
-            before=c.execute("SELECT COUNT(*) FROM datara_personal_records WHERE user_id=? AND source=?",
-                             [uid,source["name"]]).fetchone()[0]
+            incoming_ids=sorted({r["id"] for r in items if r.get("id")})
+            if incoming_ids:
+                placeholders=",".join("?" for _ in incoming_ids)
+                existing_rows=c.execute(
+                    "SELECT id FROM datara_personal_records WHERE user_id=? AND id IN ("+placeholders+")",
+                    [uid]+incoming_ids
+                ).fetchall()
+                added+=count_new_records((row[0] for row in existing_rows),items)
             for r in items:
                 c.execute("""INSERT INTO datara_personal_records
                  (user_id,id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json)
@@ -134,7 +147,7 @@ def collect_for_user(uid,count=5):
                  quality_score=excluded.quality_score,content_hash=excluded.content_hash,tags_json=excluded.tags_json""",
                  [uid,r["id"],r["title"],r["summary"],r["url"],r["source"],r["category"],r["published"],
                   r["collected_at"],r["quality_score"],r["content_hash"],r["tags_json"]])
-            fetched+=len(items); added+=max(0,len(items)-before)
+            fetched+=len(items)
             c.execute("""INSERT INTO datara_personal_sources(user_id,source_name,status,checked_at,item_count,error)
               VALUES(?,?, 'healthy', ?, ?, NULL) ON CONFLICT(user_id,source_name) DO UPDATE SET
               status='healthy',checked_at=excluded.checked_at,item_count=excluded.item_count,error=NULL""",
