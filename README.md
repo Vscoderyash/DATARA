@@ -62,3 +62,27 @@ Run the lightweight route and persistence regression tests with:
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+
+## DATARA Brain 2.0
+
+Brain 2.0 adds deterministic, explainable retrieval ranking without changing legacy API routes:
+- Shared brain status: `GET /api/brain`
+- Shared brain search: `GET /api/brain/search?q=...`
+- Personal brain status: `GET /api/personal/brain` (Bearer personal API key)
+- Personal brain search: `GET /api/personal/brain/search?q=...` (Bearer personal API key)
+- Personal feedback: `POST /api/personal/brain/feedback` with `{"record_id":"...","rating":1}` or rating -1.
+
+Ranking combines lexical relevance, existing quality scores, publication freshness and (for personal search) the account owner's explicit record feedback. Feedback is isolated by user_id. The feedback table is additive and does not alter or delete existing records.
+
+### Learning versus model training
+
+Collection and retrieval improvements run without paid model calls. The brain endpoints report eligible high-quality records as *training candidates*, not trained examples or a trained model. Fine-tuning remains disabled and no training job is launched automatically. A later fine-tuning workflow must require explicit approval, dataset review, privacy checks and a cost estimate before any external provider is called. Private records must never enter the shared training set.
+
+### Tests
+
+Run Brain 2.0 unit tests with:
+
+```bash
+python -m unittest tests.test_brain -v
+```
