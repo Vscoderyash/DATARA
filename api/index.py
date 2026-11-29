@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Query, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import feedparser, hashlib, re, json, os
+import feedparser, hashlib, hmac, re, json, os
 from datetime import datetime, timezone
 import time
 from urllib.parse import urlparse, urlunparse, urlencode
@@ -178,24 +178,38 @@ def health():
     return {"status":"ok","name":"DATARA","records":db_records if db_connected and db_records is not None else len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"turso_env":{"database_url_present":url_present,"auth_token_present":token_present,"database_url_scheme":db_url_scheme},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error,"turso_error_message":db_error_message}
 @app.get("/api/sources")
 def sources(): return [{"name":s["name"],"url":s["url"],"category":s["category"],"status":source_status.get(s["name"],{"status":"not_checked"})} for s in FEEDS]
-@app.get("/api/collect")
-@app.post("/api/collect")
 def collect():
-    fetched=0; added=0; updated=0; errors=[]; persistence_ok=True
-    for source in FEEDS:
-        try:
-            items=parse_feed(source); source_status[source["name"]]={"status":"healthy","checked_at":datetime.now(timezone.utc).isoformat(),"items":len(items)}; fetched+=len(items)
-            for item in items:
-                old=records.get(item["id"])
-                if old is None: added+=1
-                elif old.get("content_hash") != item["content_hash"]: updated+=1
-                records[item["id"]]=item
-            if not persist_records(items): persistence_ok=False
-        except Exception as e:
-            message=(clean(str(e)) or type(e).__name__)[:240]; source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}; errors.append({"source":source["name"],"error":message})
-    wiki_result = collect_wikipedia_batch(globals())
-    source_result = collect_source_batch(globals(), limit=5)
-    return {"fetched":fetched,"added":added,"updated":updated,"total":len(records),"errors":errors,"wikipedia":wiki_result,"source_batch":source_result,"collected_at":datetime.now(timezone.utc).isoformat(),"storage":"turso" if turso_configured() else "runtime-memory","persisted":turso_configured() and persistence_ok}
+    """Run a deliberately small scheduled batch to stay within serverless limits."""
+    wiki_result = collect_wikipedia_batch(globals(), limit=12)
+    source_result = collect_source_batch(globals(), limit=2)
+    fetched = int(source_result.get("fetched", 0))
+    added = int(source_result.get("added", 0))
+    persisted = bool(source_result.get("status") in ("healthy", "partial_error")
+                     and not source_result.get("errors")
+                     and wiki_result.get("persisted"))
+    return {
+        "fetched": fetched,
+        "added": added,
+        "updated": max(0, fetched - added),
+        "total": len(records),
+        "errors": source_result.get("errors", []),
+        "wikipedia": wiki_result,
+        "source_batch": source_result,
+        "collected_at": datetime.now(timezone.utc).isoformat(),
+        "storage": "turso" if turso_configured() else "runtime-memory",
+        "persisted": persisted
+    }
+
+
+@app.post("/api/collect")
+def manual_collect(authorization: str = Header(default="")):
+    secret = os.getenv("CRON_SECRET", "")
+    if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return collect()
+
+
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):
     if turso_configured():
@@ -417,7 +431,7 @@ def chat(body: ChatRequest):
 @app.get("/api/cron/collect")
 def scheduled_collect(authorization: str = Header(default="")):
     secret = os.getenv("CRON_SECRET", "")
-    if not secret or authorization != "Bearer " + secret:
+    if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Unauthorized")
     return collect()
