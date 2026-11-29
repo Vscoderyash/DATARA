@@ -211,6 +211,23 @@ def attach_knowledge_routes(app, ns):
         except Exception as exc:
             raise HTTPException(503, ns["clean"](exc)[:180])
 
+    @app.get("/api/sources/registry")
+    def get_source_registry():
+        try:
+            return source_registry(ns)
+        except Exception as exc:
+            raise HTTPException(503, ns["clean"](exc)[:180])
+
+    @app.post("/api/ingestion/sources")
+    def ingest_source_batch(authorization: str = Header(default="")):
+        secret = os.getenv("CRON_SECRET", "")
+        if not secret or authorization != "Bearer " + secret:
+            raise HTTPException(401, "Unauthorized")
+        try:
+            return collect_source_batch(ns, limit=5)
+        except Exception as exc:
+            raise HTTPException(503, ns["clean"](exc)[:180])
+
     @app.post("/api/ingestion/wikipedia")
     def ingest_wikipedia():
         # Manual bounded batch; same collector is also called by the scheduled job.
