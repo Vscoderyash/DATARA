@@ -1,0 +1,31 @@
+import unittest
+from api.brain import rank_records, terms
+
+
+class BrainRankingTests(unittest.TestCase):
+    def test_terms_removes_short_words_and_duplicates(self):
+        self.assertEqual(terms("AI and machine learning AI"), {"machine", "learning"})
+
+    def test_relevance_and_quality_rank_above_unrelated_record(self):
+        rows = [
+            {"id":"a","title":"Machine learning research","summary":"A useful paper","quality_score":90},
+            {"id":"b","title":"Ocean weather report","summary":"Unrelated topic","quality_score":100},
+        ]
+        result = rank_records("machine learning", rows)
+        self.assertEqual(result[0]["id"], "a")
+        self.assertEqual(result[0]["match_terms"], ["learning", "machine"])
+
+    def test_feedback_changes_order_for_equal_relevance(self):
+        rows = [
+            {"id":"a","title":"Machine learning","quality_score":70},
+            {"id":"b","title":"Machine learning","quality_score":70},
+        ]
+        result = rank_records("machine learning", rows, feedback={"b":1})
+        self.assertEqual(result[0]["id"], "b")
+
+    def test_empty_match_returns_empty(self):
+        self.assertEqual(rank_records("astronomy", [{"id":"x","title":"cooking"}]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
