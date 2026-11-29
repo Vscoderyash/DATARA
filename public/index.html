@@ -54,7 +54,7 @@ input:focus,select:focus{border-color:#a7f36b;box-shadow:0 0 0 3px #a7f36b18}
 <section class="panel"><div class="panelhead"><h2>Intelligence feed</h2><button class="ghost" onclick="loadRecords()">Refresh</button></div><div class="tiny" id="feedInfo">Latest records from the shared dataset</div><div id="feed" class="feed"><div class="empty"><strong>Loading DATARA</strong>Connecting to your knowledge store…</div></div></section>
 <aside class="panel"><div class="panelhead"><h2>DATARA assistant</h2><span class="pill">AI + Research</span></div>
 <div class="tiny api-note">DATARA retrieves relevant knowledge directly. No external model key is required to collect or search data.</div>
-<p class="tiny">Ask questions using DATARA's shared knowledge. Live refresh checks one approved public RSS feed per eligible message.</p>
+<p class="tiny">Ask questions using DATARA's shared knowledge. Live refresh checks one approved public RSS feed per eligible message. Wikipedia batches also run on the scheduled collector.</p>
 <label class="tiny" style="display:flex;align-items:center;gap:8px;margin:8px 0 12px"><input id="liveCollect" type="checkbox" checked style="min-width:auto"> Refresh a public source during chat</label><div id="chatlog" class="chatlog"><p class="bubble bot">Hello. Ask me to find information in DATARA's collected records.</p></div><div class="chatrow"><input id="chatinput" placeholder="Ask about the dataset…" aria-label="Ask DATARA"><button onclick="ask()">Send</button></div><h3>Source monitor</h3><div id="sources" class="muted tiny">Loading source status…</div><h3>System status</h3><div class="source"><span>API service</span><strong id="apiLabel" class="warning">Checking</strong></div><div class="source"><span>Turso database</span><strong id="dbLabel" class="warning">Checking</strong></div><div class="source"><span>Durable storage</span><strong id="durableLabel" class="warning">Checking</strong></div></aside>
 </div>
 
@@ -69,7 +69,7 @@ input:focus,select:focus{border-color:#a7f36b;box-shadow:0 0 0 3px #a7f36b18}
   <p class="tiny" id="brainDescription">Retrieval learns from relevance, source quality and freshness. Fine-tuning is not running and makes no paid calls.</p>
 </section>
 
-<div class="notice"><strong>Data transparency:</strong> DATARA currently indexes public RSS feeds from Hacker News, NASA, BBC Technology and arXiv. Wider web search requires optional Google Programmable Search credentials. Connect an Anthropic or OpenAI API to enable model-generated answers. Background feed collection runs on the configured Vercel schedule. Always verify important information at its original source.</div>
+<div class="notice"><strong>Data transparency:</strong> DATARA currently indexes public RSS feeds from Hacker News, NASA, BBC Technology and arXiv. Wider web search requires optional Google Programmable Search credentials. DATARA search and collection do not require an external model API key. Background feed collection runs on the configured Vercel schedule. Always verify important information at its original source.</div>
 </main>
 <footer class="footer"><div class="wrap" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>DATARA · Public information discovery</span><span><a href="/api/docs" target="_blank" rel="noopener">API documentation</a> · <a href="/api/health" target="_blank" rel="noopener">System health</a></span></div></footer>
 <div class="toast" id="toast" role="status"></div>
