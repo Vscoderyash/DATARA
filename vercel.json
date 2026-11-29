@@ -45,7 +45,7 @@
   ],
   "schedules": {
     "legacy-shared-collector": {
-      "schedule": "30 9 * * *",
+      "schedule": "*/15 * * * *",
       "path": "/api/cron/collect",
       "requestMethod": "GET"
     },
