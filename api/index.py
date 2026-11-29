@@ -39,12 +39,15 @@ def ensure_turso_schema(conn):
     )""")
     conn.commit()
 
-def persist_records(items):
+def persist_records(items, conn=None):
     if not turso_configured(): return False
     # An empty batch is a successful no-op when durable storage is configured.
     if not items: return True
+    owns_connection = conn is None
     try:
-        conn=turso_connect(); ensure_turso_schema(conn)
+        if conn is None:
+            conn = turso_connect()
+        ensure_turso_schema(conn)
         sql="""INSERT INTO records (id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json)
         VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
         title=excluded.title,summary=excluded.summary,url=excluded.url,source=excluded.source,
@@ -52,9 +55,15 @@ def persist_records(items):
         quality_score=excluded.quality_score,content_hash=excluded.content_hash,tags_json=excluded.tags_json"""
         for r in items:
             conn.execute(sql,[r.get("id"),r.get("title"),r.get("summary"),r.get("url"),r.get("source"),r.get("category"),r.get("published"),r.get("collected_at"),r.get("quality_score"),r.get("content_hash"),json.dumps(r.get("tags",[]))])
-        conn.commit(); conn.close(); return True
+        conn.commit()
+        return True
     except Exception as e:
-        print("Turso upsert failed:",clean(str(e))[:300]); return False
+        print("Turso upsert failed:",clean(str(e))[:300])
+        return False
+    finally:
+        if owns_connection and conn is not None:
+            try: conn.close()
+            except Exception: pass
 
 def record_from_row(row):
     item=dict(zip(["id","title","summary","url","source","category","published","collected_at","quality_score","content_hash","tags_json"],row))
@@ -64,6 +73,7 @@ def record_from_row(row):
 
 def load_records(limit=200):
     if not turso_configured(): return []
+    conn=None
     try:
         conn=turso_connect(); ensure_turso_schema(conn)
         rows=conn.execute("SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json FROM records ORDER BY collected_at DESC LIMIT ?",[limit]).fetchall()
@@ -71,9 +81,13 @@ def load_records(limit=200):
         for row in rows:
             item=record_from_row(row)
             records[item["id"]]=item; out.append(item)
-        conn.close(); return out
+        return out
     except Exception as e:
         print("Turso read failed:",clean(str(e))[:300]); return []
+    finally:
+        if conn is not None:
+            try: conn.close()
+            except Exception: pass
 
 def search_database(terms, limit=500):
     if not turso_configured(): return None
@@ -163,11 +177,11 @@ def health():
     if raw_url:
         db_url_scheme=urlparse(raw_url).scheme or "missing-scheme"
     if url_present and token_present:
+        conn=None
         try:
             conn=turso_connect()
             ensure_turso_schema(conn)
             db_records=conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
-            conn.close()
             db_connected=True
             load_records(limit=200)
         except Exception as e:
@@ -175,6 +189,10 @@ def health():
             message=str(e).replace(os.getenv("TURSO_AUTH_TOKEN",""),"[redacted-token]")
             message=message.replace(raw_url,"[redacted-database-url]")
             db_error_message=clean(message)[:240]
+        finally:
+            if conn is not None:
+                try: conn.close()
+                except Exception: pass
     return {"status":"ok","name":"DATARA","records":db_records if db_connected and db_records is not None else len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"turso_env":{"database_url_present":url_present,"auth_token_present":token_present,"database_url_scheme":db_url_scheme},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error,"turso_error_message":db_error_message}
 @app.get("/api/sources")
 def sources(): return [{"name":s["name"],"url":s["url"],"category":s["category"],"status":source_status.get(s["name"],{"status":"not_checked"})} for s in FEEDS]
