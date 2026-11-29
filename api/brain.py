@@ -71,13 +71,30 @@ def attach_shared_brain(app, namespace):
     def shared_brain_search(q: str = Query(..., min_length=2), limit: int = Query(10, ge=1, le=20)):
         items = list(namespace["records"].values())
         if namespace["turso_configured"]():
-            items = namespace["load_records"](limit=500)
+            matched = namespace["search_database"](list(terms(q)), limit=500)
+            if matched is not None:
+                items = matched
         results = rank_records(q, items, limit=limit)
         return {"query": q, "scope": "shared", "brain_version": "2.0",
                 "results": results, "count": len(results)}
 
 
 def attach_personal_brain(app, namespace):
+    legacy_search = namespace["search_user"]
+
+    def brain_search_user(uid, query, limit=8):
+        candidates = legacy_search(uid, query, min(max(int(limit) * 5, 20), 100))
+        conn = namespace["db"]()
+        try:
+            rows = conn.execute("SELECT record_id, SUM(rating) FROM datara_personal_feedback WHERE user_id=? GROUP BY record_id", [uid]).fetchall()
+            feedback = {row[0]: row[1] for row in rows}
+        finally:
+            conn.close()
+        return rank_records(query, candidates, feedback=feedback, limit=limit)
+
+    # Existing /search and MCP tools now benefit from Brain 2.0 ranking.
+    namespace["search_user"] = brain_search_user
+
     @app.get("/api/personal/brain")
     def personal_brain_status(authorization: str = Header(default="")):
         uid = namespace["user_from_header"](authorization)
