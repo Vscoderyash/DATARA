@@ -420,3 +420,8 @@ def scheduled_collect(authorization: str = Header(default="")):
         raise HTTPException(status_code=401, detail="Unauthorized")
     return collect()
 
+
+
+# Brain 2.0 shared intelligence routes; legacy endpoints remain unchanged.
+from api.brain import attach_shared_brain
+attach_shared_brain(app, globals())

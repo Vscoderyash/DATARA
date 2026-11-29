@@ -71,6 +71,9 @@ def db():
     c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_state(
       user_id TEXT PRIMARY KEY,next_source INTEGER NOT NULL DEFAULT 0,last_collected TEXT)""")
     c.execute("CREATE TABLE IF NOT EXISTS datara_personal_cursor(id INTEGER PRIMARY KEY CHECK(id=1),last_user_id TEXT NOT NULL DEFAULT '')")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_feedback(
+      user_id TEXT NOT NULL,record_id TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating IN (-1,1)),
+      updated_at TEXT NOT NULL,PRIMARY KEY(user_id,record_id))""")
     c.execute("INSERT OR IGNORE INTO datara_personal_cursor(id,last_user_id) VALUES(1,'')")
     c.commit()
     return c
@@ -338,3 +341,8 @@ async def mcp(payload:dict,authorization:str=Header(default="")):
         except Exception as exc:
             return {"jsonrpc":"2.0","id":rid,"result":{"isError":True,"content":[{"type":"text","text":clean(exc)[:300]}]}}
     return {"jsonrpc":"2.0","id":rid,"error":{"code":-32601,"message":"Method not found"}}
+
+
+# Brain 2.0 routes are additive; existing API paths and response shapes remain unchanged.
+from api.brain import attach_personal_brain
+attach_personal_brain(app, globals())
