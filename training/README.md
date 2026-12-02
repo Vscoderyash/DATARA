@@ -67,4 +67,4 @@ Outputs are written locally:
 - `training/tokenizer.json`
 - `training/datara-tiny-1m.pt`
 
-Do not upload training checkpoints or secrets to the public repository. The model is not trained until the training script completes and produces a checkpoint with a measured validation loss.
+Do not upload training checkpoints or secrets to the public repository. The model is not trained until the training script completes and produces a checkpoint with a measured validation loss. After training, start the local chat with `python training/chat.py`.
