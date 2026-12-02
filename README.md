@@ -122,3 +122,13 @@ The configured feed streams are not 1,000 independent websites. The 1,000-source
 ## Hybrid retrieval (Brain 2.1)
 
 Shared and personal retrieval combine explicit concept aliases, field-weighted lexical ranking, corpus-aware IDF, sparse TF-IDF cosine similarity, freshness, quality, and personal feedback. The vector layer is calculated from words and adjacent word pairs at request time; it is a lightweight sparse vector model, not a neural embedding model and does not claim deep semantic understanding. A separately hosted embedding model can be added later without coupling knowledge ingestion to model training.
+
+
+## DATARA Tiny-1M model (experimental)
+- A separate local decoder-only model is defined in `training/model.py`.
+- It has exactly 1,000,000 trainable parameters; the model checks this count.
+- The shared Brain corpus can be exported in authenticated pages through `GET /api/model/corpus`; requests require `Authorization: Bearer CRON_SECRET`.
+- The optional local training dependencies are in `requirements-training.txt`; follow `training/README.md`.
+- Training is not performed by the Vercel deployment. The checkpoint is created only after a local training run completes.
+- One million parameters is a tiny experimental model, not a replacement for a modern foundation model. It needs substantially more clean training data than the current Brain contains to become useful.
+- Brain retrieval and model weights are separate: adding records updates retrieval immediately, while changing model weights requires training.
