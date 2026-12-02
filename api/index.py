@@ -248,7 +248,7 @@ def model_corpus(
     try:
         conn = turso_connect()
         rows = conn.execute(
-            "SELECT id,title,summary,url,source,category,published,collected_at,quality_score,tags_json "
+            "SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json "
             "FROM records ORDER BY collected_at DESC LIMIT ? OFFSET ?",
             [limit, offset]
         ).fetchall()
