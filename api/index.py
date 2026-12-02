@@ -230,6 +230,49 @@ def manual_collect(authorization: str = Header(default="")):
     return collect()
 
 
+@app.get("/api/model/corpus")
+def model_corpus(
+    authorization: str = Header(default=""),
+    limit: int = Query(200, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=10000000)
+):
+    """Export paginated shared public knowledge for offline model training."""
+    secret = os.getenv("CRON_SECRET", "")
+    if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if not turso_configured():
+        from fastapi import HTTPException
+        raise HTTPException(status_code=503, detail="Durable storage is not configured")
+    conn = None
+    try:
+        conn = turso_connect()
+        rows = conn.execute(
+            "SELECT id,title,summary,url,source,category,published,collected_at,quality_score,tags_json "
+            "FROM records ORDER BY collected_at DESC LIMIT ? OFFSET ?",
+            [limit, offset]
+        ).fetchall()
+        items = []
+        for row in rows:
+            item = record_from_row(row)
+            items.append({
+                "title": item.get("title", ""),
+                "text": item.get("summary", ""),
+                "source": item.get("source", ""),
+                "url": item.get("url", ""),
+                "category": item.get("category", ""),
+                "collected_at": item.get("collected_at", ""),
+                "tags": item.get("tags", [])
+            })
+        total = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+        return {"items": items, "total": total, "limit": limit, "offset": offset,
+                "next_offset": offset + len(items) if offset + len(items) < total else None}
+    finally:
+        if conn is not None:
+            try: conn.close()
+            except Exception: pass
+
+
 @app.get("/api/records")
 def get_records(q:str="",category:str="",source:str="",limit:int=Query(50,ge=1,le=200)):
     if turso_configured():
