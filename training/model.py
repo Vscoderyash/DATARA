@@ -1,4 +1,4 @@
-"""DATARA Tiny-1M: a compact decoder-only language model.
+"""DATARA 10M: a compact decoder-only language model.
 
 The architecture is deliberately small enough to experiment with locally.
 It is a real trainable neural network, not a parameter-count label attached
@@ -9,12 +9,13 @@ from torch import nn
 from torch.nn import functional as F
 
 VOCAB_SIZE = 7828
-D_MODEL = 96
-N_HEADS = 4
-N_LAYERS = 2
-MAX_SEQ_LEN = 256
+D_MODEL = 256
+N_HEADS = 8
+N_LAYERS = 10
+MAX_SEQ_LEN = 1024
 FFN_DIM = 4 * D_MODEL
-MODEL_NAME = "datara-tiny-1m"
+MODEL_NAME = "datara-10m"
+MIN_PARAMETER_COUNT = 10_000_000
 
 
 class CausalBlock(nn.Module):
@@ -43,8 +44,8 @@ class CausalBlock(nn.Module):
         return x
 
 
-class DATARATiny1M(nn.Module):
-    """A 1,000,000-parameter causal language model with tied token weights."""
+class DATARA10M(nn.Module):
+    """A 10M-plus-parameter causal language model with tied token weights."""
 
     def __init__(self):
         super().__init__()
@@ -78,13 +79,14 @@ class DATARATiny1M(nn.Module):
 
 
 def count_parameters(model=None):
-    model = model or DATARATiny1M()
+    model = model or DATARA10M()
     return sum(parameter.numel() for parameter in model.parameters() if parameter.requires_grad)
 
 
 if __name__ == "__main__":
-    model = DATARATiny1M()
+    model = DATARA10M()
     count = count_parameters(model)
     print(f"{MODEL_NAME}: {count:,} trainable parameters")
-    if count != 1_000_000:
-        raise SystemExit(f"Parameter-count check failed: expected 1,000,000, got {count:,}")
+    if count < MIN_PARAMETER_COUNT:
+        raise SystemExit(f"Parameter-count check failed: expected at least {MIN_PARAMETER_COUNT:,}, got {count:,}")
+

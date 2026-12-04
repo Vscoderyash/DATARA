@@ -14,15 +14,15 @@ import torch
 from tokenizers import Tokenizer, models, pre_tokenizers, decoders, trainers
 
 from model import (
-    DATARATiny1M, MODEL_NAME, VOCAB_SIZE, MAX_SEQ_LEN,
-    count_parameters,
+    DATARA10M, MODEL_NAME, VOCAB_SIZE, MAX_SEQ_LEN, D_MODEL, N_HEADS,
+    N_LAYERS, MIN_PARAMETER_COUNT, count_parameters,
 )
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 CORPUS_PATH = DATA_DIR / "brain_corpus.jsonl"
 TOKENIZER_PATH = ROOT / "tokenizer.json"
-CHECKPOINT_PATH = ROOT / "datara-tiny-1m.pt"
+CHECKPOINT_PATH = ROOT / "datara-10m.pt"
 
 
 def fetch_corpus(base_url):
@@ -170,10 +170,10 @@ def train(steps, batch_size, seed=1337):
     token_count = sum(document.numel() for document in tokens)
     print(f"Training {MODEL_NAME} on {device}; tokens={token_count:,}")
 
-    model = DATARATiny1M().to(device)
+    model = DATARA10M().to(device)
     params = count_parameters(model)
-    if params != 1_000_000:
-        raise SystemExit(f"Expected exactly 1,000,000 parameters; got {params:,}")
+    if params < MIN_PARAMETER_COUNT:
+        raise SystemExit(f"Expected at least {MIN_PARAMETER_COUNT:,} parameters; got {params:,}")
     optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=0.1)
     best_val = float("inf")
     started = time.time()
@@ -207,9 +207,9 @@ def train(steps, batch_size, seed=1337):
                     "model_state_dict": model.state_dict(),
                     "config": {
                         "vocab_size": VOCAB_SIZE,
-                        "d_model": 96,
-                        "layers": 2,
-                        "heads": 4,
+                        "d_model": D_MODEL,
+                        "layers": N_LAYERS,
+                        "heads": N_HEADS,
                         "max_seq_len": MAX_SEQ_LEN,
                     },
                 }, CHECKPOINT_PATH)
@@ -217,7 +217,7 @@ def train(steps, batch_size, seed=1337):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train DATARA Tiny-1M locally")
+    parser = argparse.ArgumentParser(description="Train DATARA 10M locally")
     parser.add_argument("--fetch", action="store_true", help="Fetch shared Brain corpus first")
     parser.add_argument("--base-url", default=os.getenv("DATARA_API_URL", "https://datara-xi.vercel.app"))
     parser.add_argument("--steps", type=int, default=1000)

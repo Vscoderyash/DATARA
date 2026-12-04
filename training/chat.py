@@ -1,10 +1,10 @@
-"""Run a trained DATARA Tiny-1M checkpoint as a local command-line chat."""
+"""Run a trained DATARA 10M checkpoint as a local command-line chat."""
 import argparse
 from pathlib import Path
 
 import torch
 
-from model import DATARATiny1M, MAX_SEQ_LEN, MODEL_NAME, count_parameters
+from model import DATARA10M, MAX_SEQ_LEN, MODEL_NAME, MIN_PARAMETER_COUNT
 
 ROOT = Path(__file__).resolve().parent
 
@@ -32,7 +32,7 @@ def generate(model, tokenizer, prompt, device, max_new_tokens=120, temperature=0
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--checkpoint", default=str(ROOT / "datara-tiny-1m.pt"))
+    parser.add_argument("--checkpoint", default=str(ROOT / "datara-10m.pt"))
     parser.add_argument("--max-new-tokens", type=int, default=120)
     parser.add_argument("--temperature", type=float, default=0.8)
     args = parser.parse_args()
@@ -47,13 +47,13 @@ def main():
         "mps" if hasattr(torch.backends, "mps") and torch.backends.mps.is_available() else "cpu"
     )
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
-    if checkpoint.get("model_name") != MODEL_NAME or checkpoint.get("parameter_count") != 1_000_000:
-        raise SystemExit("Checkpoint is not a verified DATARA Tiny-1M model.")
-    model = DATARATiny1M().to(device)
+    if checkpoint.get("model_name") != MODEL_NAME or checkpoint.get("parameter_count", 0) < MIN_PARAMETER_COUNT:
+        raise SystemExit("Checkpoint is not a verified DATARA 10M-plus model.")
+    model = DATARA10M().to(device)
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
     tokenizer = Tokenizer.from_file(str(tokenizer_path))
-    print(f"DATARA Tiny-1M loaded on {device}. Type /exit to quit.")
+    print(f"DATARA 10M loaded on {device}. Type /exit to quit.")
     while True:
         try:
             prompt = input("\nYou: ").strip()
@@ -71,3 +71,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
