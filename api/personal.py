@@ -134,14 +134,35 @@ def collect_for_user(uid,count=5):
         try:
             items=parse_feed(source)
             incoming_ids=sorted({r["id"] for r in items if r.get("id")})
+            incoming_hashes=sorted({r["content_hash"] for r in items if r.get("content_hash")})
+            conditions=[]; args=[uid]
             if incoming_ids:
-                placeholders=",".join("?" for _ in incoming_ids)
+                conditions.append("id IN ("+",".join("?" for _ in incoming_ids)+")")
+                args.extend(incoming_ids)
+            if incoming_hashes:
+                conditions.append("content_hash IN ("+",".join("?" for _ in incoming_hashes)+")")
+                args.extend(incoming_hashes)
+            existing_ids=set(); seen_hashes=set()
+            if conditions:
                 existing_rows=c.execute(
-                    "SELECT id FROM datara_personal_records WHERE user_id=? AND id IN ("+placeholders+")",
-                    [uid]+incoming_ids
+                    "SELECT id,content_hash FROM datara_personal_records WHERE user_id=? AND ("+" OR ".join(conditions)+")",
+                    args
                 ).fetchall()
-                added+=count_new_records((row[0] for row in existing_rows),items)
+                existing_ids={row[0] for row in existing_rows}
+                seen_hashes={row[1] for row in existing_rows if row[1]}
+            seen_ids=set(); unique_items=[]
             for r in items:
+                rid=r.get("id"); content_hash=r.get("content_hash")
+                if not rid or rid in seen_ids:
+                    continue
+                if rid not in existing_ids and content_hash and content_hash in seen_hashes:
+                    continue
+                unique_items.append(r); seen_ids.add(rid)
+                if rid not in existing_ids:
+                    added+=1
+                if content_hash:
+                    seen_hashes.add(content_hash)
+            for r in unique_items:
                 c.execute("""INSERT INTO datara_personal_records
                  (user_id,id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
@@ -192,7 +213,7 @@ def personal_health():
     result = {"status": "ok", "name": "DATARA Personal API", "durable_storage": False,
               "storage_configured": configured, "configured_feed_streams": len(SOURCES),
               "publisher_rss_feeds": 25, "google_news_topic_feeds": len(GOOGLE_NEWS_TOPICS),
-              "background_schedule": "every 15 minutes", "active_tab_collection": "every 60 seconds"}
+              "background_schedule": "daily (Vercel Hobby-compatible)", "active_tab_collection": "every 60 seconds"}
     if not configured:
         result["storage"] = "not_configured"
         return JSONResponse(status_code=503, content=result)
