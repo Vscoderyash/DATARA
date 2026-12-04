@@ -40,7 +40,7 @@ input:focus,select:focus{border-color:#a7f36b;box-shadow:0 0 0 3px #a7f36b18}
 </style>
 </head>
 <body>
-<div class="top"><div class="wrap topin"><div class="brand"><div class="mark">D</div><div><div class="logo">DATARA</div><div class="tag">From raw data to refined intelligence.</div></div></div><div class="topactions"><div class="status"><span class="dot" id="apiDot"></span><span id="apiStatus">Checking system…</span></div><div class="status">Auto collection · every 15 min</div></div></div></div>
+<div class="top"><div class="wrap topin"><div class="brand"><div class="mark">D</div><div><div class="logo">DATARA</div><div class="tag">From raw data to refined intelligence.</div></div></div><div class="topactions"><div class="status"><span class="dot" id="apiDot"></span><span id="apiStatus">Checking system…</span></div><div class="status">Auto collection · every 15 min</div><button id="createApiKey" onclick="createApiKey()">Create API key</button></div></div></div>
 <main class="wrap">
 <section class="hero"><div><div class="eyebrow">Open information intelligence</div><h1>Knowledge, organized.</h1><p>Explore public research and technology updates. DATARA collects, cleans, categorizes and ranks information in one searchable workspace.</p></div></section>
 <section class="stats">
@@ -73,8 +73,12 @@ input:focus,select:focus{border-color:#a7f36b;box-shadow:0 0 0 3px #a7f36b18}
 </main>
 <footer class="footer"><div class="wrap" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>DATARA · Public information discovery</span><span><a href="/api/docs" target="_blank" rel="noopener">API documentation</a> · <a href="/api/health" target="_blank" rel="noopener">System health</a></span></div></footer>
 <div class="toast" id="toast" role="status"></div>
+<dialog id="apiKeyDialog" aria-labelledby="apiKeyTitle"><h2 id="apiKeyTitle">Your DATARA API key</h2><p class="muted">Copy it now; DATARA stores only its hash and cannot show it again.</p><div id="createdApiKey" class="keyvalue"></div><p><strong>Jarvis MCP endpoint</strong><br><code id="jarvisEndpoint"></code></p><p class="tiny">This key connects Jarvis to your private DATARA knowledge tools. The local DATARA model is not trained or served yet, so this does not make DATARA a standalone chat model.</p><div class="dialogactions"><button onclick="copyCreatedApiKey()">Copy API key</button><a class="secondary" style="padding:10px 14px;border-radius:10px" href="/claude">Open Jarvis setup</a><button class="ghost" onclick="closeApiKeyDialog()">Close</button></div></dialog>
 <script>
-const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);async function createApiKey(){const b=$("createApiKey");b.disabled=true;try{const d=await api("/api/personal/register",{method:"POST"});if(!d.api_key)throw new Error("The API did not return a key.");$("createdApiKey").textContent=d.api_key;$("jarvisEndpoint").textContent=location.origin+"/mcp";$("apiKeyDialog").showModal();try{await navigator.clipboard.writeText(d.api_key);toast("API key created and copied. Save it somewhere private.")}catch{toast("API key created. Copy it from the dialog and save it somewhere private.")}}catch(e){toast(e.message)}finally{b.disabled=false}}
+function copyCreatedApiKey(){navigator.clipboard.writeText($("createdApiKey").textContent).then(()=>toast("API key copied."),()=>toast("Clipboard is unavailable; select and copy the key."))}
+function closeApiKeyDialog(){$("apiKeyDialog").close()}
+
 async function api(path,opts){const r=await fetch(path,opts);let d;try{d=await r.json()}catch{throw new Error('The server returned an unreadable response')}if(!r.ok)throw new Error(d.detail||d.message||('Request failed ('+r.status+')'));return d}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',3600)}
