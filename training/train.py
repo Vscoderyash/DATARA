@@ -106,33 +106,59 @@ def build_tokenizer(texts):
 def encode_corpus(texts, tokenizer):
     bos = tokenizer.token_to_id("[BOS]")
     eos = tokenizer.token_to_id("[EOS]")
-    ids = []
+    documents = []
     for text in texts:
-        ids.append(bos)
-        ids.extend(tokenizer.encode(text).ids)
-        ids.append(eos)
-    if len(ids) < 100_000:
+        ids = [bos, *tokenizer.encode(text).ids, eos]
+        if len(ids) > MAX_SEQ_LEN + 1:
+            # Split long documents into consecutive windows; keep their order.
+            documents.extend(
+                ids[start:start + MAX_SEQ_LEN + 1]
+                for start in range(0, len(ids) - 1, MAX_SEQ_LEN)
+            )
+        else:
+            documents.append(ids)
+    token_count = sum(map(len, documents))
+    if token_count < 100_000:
         raise SystemExit(
-            f"Only {len(ids):,} training tokens are available. Target at least 100,000 "
+            f"Only {token_count:,} training tokens are available. Target at least 100,000 "
             "tokens for a first experiment; substantially more is needed for useful quality."
         )
-    return torch.tensor(ids, dtype=torch.long)
+    return [torch.tensor(document, dtype=torch.long) for document in documents]
 
 
-def get_batch(tokens, batch_size, device):
-    starts = torch.randint(0, len(tokens) - MAX_SEQ_LEN - 1, (batch_size,))
-    x = torch.stack([tokens[i:i + MAX_SEQ_LEN] for i in starts])
-    y = torch.stack([tokens[i + 1:i + MAX_SEQ_LEN + 1] for i in starts])
+def get_batch(documents, batch_size, device):
+    eligible = [document for document in documents if len(document) >= 2]
+    if not eligible:
+        raise ValueError("No tokenized documents contain a next-token target.")
+    selected = random.choices(eligible, k=batch_size)
+    inputs, targets = [], []
+    for document in selected:
+        start = random.randrange(len(document) - 1)
+        end = min(start + MAX_SEQ_LEN, len(document) - 1)
+        x = document[start:end]
+        y = document[start + 1:end + 1]
+        # Pad short samples and exclude padding from the loss.
+        padding = MAX_SEQ_LEN - len(x)
+        inputs.append(torch.nn.functional.pad(x, (0, padding), value=0))
+        targets.append(torch.nn.functional.pad(y, (0, padding), value=-100))
+    x = torch.stack(inputs)
+    y = torch.stack(targets)
     return x.to(device), y.to(device)
 
 
-def train(steps, batch_size):
+def train(steps, batch_size, seed=1337):
+    if steps < 1 or batch_size < 1:
+        raise ValueError("steps and batch_size must both be positive")
+    random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
     texts = load_corpus()
     tokenizer = build_tokenizer(texts)
     tokens = encode_corpus(texts, tokenizer)
     split = int(len(tokens) * 0.95)
     train_tokens, val_tokens = tokens[:split], tokens[split:]
-    if len(val_tokens) <= MAX_SEQ_LEN:
+    if not train_tokens or not val_tokens:
         raise SystemExit("Not enough validation tokens; collect more data.")
 
     if torch.cuda.is_available():
@@ -141,7 +167,8 @@ def train(steps, batch_size):
         device = "mps"
     else:
         device = "cpu"
-    print(f"Training {MODEL_NAME} on {device}; tokens={len(tokens):,}")
+    token_count = sum(document.numel() for document in tokens)
+    print(f"Training {MODEL_NAME} on {device}; tokens={token_count:,}")
 
     model = DATARATiny1M().to(device)
     params = count_parameters(model)
@@ -195,11 +222,13 @@ def main():
     parser.add_argument("--base-url", default=os.getenv("DATARA_API_URL", "https://datara-xi.vercel.app"))
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--seed", type=int, default=1337)
     args = parser.parse_args()
     if args.fetch:
         fetch_corpus(args.base_url)
-    train(args.steps, args.batch_size)
+    train(args.steps, args.batch_size, args.seed)
 
 
 if __name__ == "__main__":
     main()
+

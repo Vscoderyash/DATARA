@@ -17,6 +17,8 @@ DATARA now has a separate, offline-trainable **1,000,000-parameter decoder-only 
 
 The parameter count is checked by the model itself. The small task-calibration vector is used in the first 64 output logits; it is not an unused padding parameter.
 
+Training samples are drawn from individual document windows, so next-token targets do not cross unrelated record boundaries. Long documents are split into overlapping context windows, short samples are padded with their padding targets excluded from the loss, and a fixed seed makes runs easier to reproduce (`--seed 1337` by default). This improves the quality and repeatability of training while keeping the architecture at exactly one million parameters.
+
 ## How Brain and model work together
 
 - DATARA Brain stores and retrieves changing, source-attributed facts.
@@ -68,3 +70,4 @@ Outputs are written locally:
 - `training/datara-tiny-1m.pt`
 
 Do not upload training checkpoints or secrets to the public repository. The model is not trained until the training script completes and produces a checkpoint with a measured validation loss. After training, start the local chat with `python training/chat.py`.
+
