@@ -111,13 +111,39 @@ def collect_wikipedia_batch(ns, limit=35):
 
         c = _conn(ns)
         existing_ids = set()
+        existing_hashes = set()
         if items:
-            placeholders = ",".join("?" for _ in items)
-            rows = c.execute("SELECT id FROM records WHERE id IN (" + placeholders + ")",
-                             [x["id"] for x in items]).fetchall()
+            ids = sorted({x["id"] for x in items if x.get("id")})
+            hashes = sorted({x["content_hash"] for x in items if x.get("content_hash")})
+            conditions = []
+            args = []
+            if ids:
+                conditions.append("id IN (" + ",".join("?" for _ in ids) + ")")
+                args.extend(ids)
+            if hashes:
+                conditions.append("content_hash IN (" + ",".join("?" for _ in hashes) + ")")
+                args.extend(hashes)
+            rows = c.execute("SELECT id,content_hash FROM records WHERE " + " OR ".join(conditions), args).fetchall()
             existing_ids = {row[0] for row in rows}
-        added = sum(1 for item in items if item["id"] not in existing_ids)
-        saved = ns["persist_records"](items, conn=c)
+            existing_hashes = {row[1] for row in rows if row[1]}
+        seen_ids = set()
+        seen_hashes = set(existing_hashes)
+        unique_items = []
+        added = 0
+        for item in items:
+            rid = item.get("id")
+            content_hash = item.get("content_hash")
+            if not rid or rid in seen_ids:
+                continue
+            if rid not in existing_ids and content_hash and content_hash in seen_hashes:
+                continue
+            unique_items.append(item)
+            seen_ids.add(rid)
+            if rid not in existing_ids:
+                added += 1
+            if content_hash:
+                seen_hashes.add(content_hash)
+        saved = ns["persist_records"](unique_items, conn=c)
         next_tokens = payload.get("continue",{})
         if next_tokens:
             _set_state(c, "wiki_continue", json.dumps(next_tokens))
@@ -194,12 +220,38 @@ def collect_source_batch(ns, limit=5):
         c = _conn(ns)
         incoming_ids = sorted({item["id"] for item in all_items if item.get("id")})
         existing = set()
+        existing_hashes = set()
+        incoming_hashes = sorted({item["content_hash"] for item in all_items if item.get("content_hash")})
+        conditions = []
+        args = []
         if incoming_ids:
-            marks = ",".join("?" for _ in incoming_ids)
-            rows = c.execute("SELECT id FROM records WHERE id IN (" + marks + ")", incoming_ids).fetchall()
+            conditions.append("id IN (" + ",".join("?" for _ in incoming_ids) + ")")
+            args.extend(incoming_ids)
+        if incoming_hashes:
+            conditions.append("content_hash IN (" + ",".join("?" for _ in incoming_hashes) + ")")
+            args.extend(incoming_hashes)
+        if conditions:
+            rows = c.execute("SELECT id,content_hash FROM records WHERE " + " OR ".join(conditions), args).fetchall()
             existing = {row[0] for row in rows}
-        new_count = len(set(incoming_ids) - existing)
-        saved = ns["persist_records"](all_items, conn=c) if all_items else True
+            existing_hashes = {row[1] for row in rows if row[1]}
+        seen_ids = set()
+        seen_hashes = set(existing_hashes)
+        unique_items = []
+        new_count = 0
+        for item in all_items:
+            rid = item.get("id")
+            content_hash = item.get("content_hash")
+            if not rid or rid in seen_ids:
+                continue
+            if rid not in existing and content_hash and content_hash in seen_hashes:
+                continue
+            unique_items.append(item)
+            seen_ids.add(rid)
+            if rid not in existing:
+                new_count += 1
+            if content_hash:
+                seen_hashes.add(content_hash)
+        saved = ns["persist_records"](unique_items, conn=c) if unique_items else True
         if saved:
             added = new_count
         else:
@@ -338,6 +390,7 @@ def attach_knowledge_routes(app, ns):
             raise HTTPException(503, result["error"])
         return result
 
+    @app.get("/mcp/v1/models")
     @app.get("/v1/models")
     def datara_models():
         return {"object":"list","data":[{"id":"datara-brain","object":"model","owned_by":"datara"}]}
@@ -352,6 +405,7 @@ def attach_knowledge_routes(app, ns):
         max_tokens: int = 4000
         temperature: float = 0
 
+    @app.post("/mcp/v1/chat/completions")
     @app.post("/v1/chat/completions")
     def retrieval_chat(body: RetrievalRequest):
         # OpenAI-compatible retrieval bridge: returns sourced context, not model-generated prose.
