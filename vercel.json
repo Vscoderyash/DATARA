@@ -20,6 +20,10 @@
       "dest": "/api/personal.py"
     },
     {
+      "src": "/mcp/v1/(.*)",
+      "dest": "/api/index.py"
+    },
+    {
       "src": "/mcp",
       "dest": "/api/personal.py"
     },
@@ -47,16 +51,14 @@
       "dest": "/public/$1"
     }
   ],
-  "schedules": {
-    "legacy-shared-collector": {
-      "schedule": "*/15 * * * *",
+  "crons": [
+    {
       "path": "/api/cron/collect",
-      "requestMethod": "GET"
+      "schedule": "0 3 * * *"
     },
-    "personal-knowledge-collector": {
-      "schedule": "*/15 * * * *",
+    {
       "path": "/api/personal/cron",
-      "requestMethod": "GET"
+      "schedule": "0 4 * * *"
     }
-  }
+  ]
 }
