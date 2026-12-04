@@ -44,7 +44,7 @@ Required Vercel production variables:
 Personal tables are created automatically. Verify /api/health and confirm turso_connected is true and durable_storage is true.
 
 ## Collection cadence and hosting limits
-The project uses Vercel Schedules (Beta), available on Hobby, with a 15-minute recurring schedule and up to a 15-minute timing jitter. The scheduled collector continues when no browser is open. While a user is signed in to the personal page and the tab is visible, the page also requests one five-feed batch every 60 seconds. This is frequent scheduled and active-tab collection, not a permanently running worker or true real-time streaming; serverless functions still start per request.
+Vercel cron jobs are configured with the `crons` array in `vercel.json`. The background collectors run daily so they work on the Hobby plan, which only permits one run per cron job per day. A plan that permits more frequent cron schedules can use a shorter interval. While a user is signed in to the personal page and its tab is visible, it requests one five-feed batch every five minutes. This is active-tab collection, not a permanently running worker or true real-time streaming; serverless functions still start per request.
 
 The registry contains 105 feed streams: 25 curated publisher/research RSS feeds plus 80 Google News RSS topic searches. The Google News streams are topic queries, not 80 separate publishers and not full Google Search access. Each collection request processes only five feeds to stay within serverless execution limits. For one active user, the visible tab can cycle the registry in roughly 21 minutes if requests succeed; the scheduled background pass alone cycles it more slowly. Feed health is tracked per user. The collector stores feed metadata and summaries, not unrestricted copies of entire publisher sites.
 
@@ -90,12 +90,12 @@ python -m unittest discover -s tests -p 'test_brain.py' -v
 
 ## Incremental knowledge ingestion (2.1)
 
-- The shared collector now runs every 15 minutes and includes a bounded Wikipedia category batch.
+- The shared collector runs daily in the background and includes a bounded Wikipedia category batch.
 - Wikipedia ingestion starts with 20 broad categories and stores plain-text introductory extracts with canonical source URLs. It uses MediaWiki continuation tokens, so batches resume instead of restarting.
-- Each batch is capped at 35 pages, deduplicated by Wikipedia page ID and stored in the existing Turso `records` table. Existing rows and personal records are not deleted.
+- Each batch is capped at 35 pages, deduplicated by Wikipedia page ID and content hash, and stored in the existing Turso `records` table. Existing rows and personal records are not deleted.
 - `GET /api/ingestion/status` reports the actual Wikipedia record count and latest ingestion event.
 - `POST /api/ingestion/wikipedia` requests one additional batch.
-- `GET /v1/models` and `POST /v1/chat/completions` provide an OpenAI-shaped **retrieval bridge** called `datara-brain`. It returns source-attributed DATARA context; it is not a language model and does not generate independent reasoning by itself.
+- `GET /v1/models` and `POST /v1/chat/completions` (also available under `/mcp/v1/`) provide an OpenAI-shaped **retrieval bridge** called `datara-brain`. It returns source-attributed DATARA context; it is not a language model and does not generate independent reasoning by itself.
 - The dashboard's data-flow animation is tied to an ingestion event with status `running`; it is not a decorative always-on animation.
 
 ### Important coverage limits
@@ -111,7 +111,7 @@ The shared Brain now uses the same curated source directory as the personal coll
 - 25 publisher/research RSS feeds
 - 80 Google News topic-search RSS streams
 - 105 configured feed streams total; topic searches are not separate publishers and do not provide unrestricted Google Search access.
-- The scheduled shared collector processes five registry streams per run, alongside the legacy five-feed refresh and one bounded Wikipedia batch.
+- The scheduled shared collector processes five registry streams per run, alongside the legacy five-feed refresh and one bounded Wikipedia batch. The visible personal page requests another batch every five minutes.
 - The source directory is visible at `GET /api/sources/registry`; actual collection health and coverage are reported by `GET /api/ingestion/status`.
 - `POST /api/ingestion/sources` is protected by the Vercel `CRON_SECRET` bearer token.
 - Retrieval query normalization removes common question words and ranking now gives stronger weight to title matches than incidental summary matches.
@@ -131,5 +131,5 @@ Shared and personal retrieval combine explicit concept aliases, field-weighted l
 - The optional local training dependencies are in `requirements-training.txt`; follow `training/README.md`.
 - Training is not performed by the Vercel deployment. The checkpoint is created only after a local training run completes.
 - The 10M model is an untrained experimental configuration, not a replacement for a modern foundation model. Parameter count alone is not a quality measure.
-- Brain retrieval and model weights are separate: adding records updates retrieval immediately, while changing model weights requires training.
+- Brain retrieval and model weights are separate: adding records updates retrieval immediately, while changing model weights requires a separate training run. Automatic collection does not perform forward passes, calculate loss, run backpropagation, or update model parameters.
 
