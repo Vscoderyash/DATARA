@@ -352,6 +352,7 @@ def ingestion_status(ns):
 
 def attach_knowledge_routes(app, ns):
     from fastapi import Header, HTTPException
+    from fastapi.responses import StreamingResponse
     from pydantic import BaseModel
 
     @app.get("/api/ingestion/status")
@@ -404,6 +405,7 @@ def attach_knowledge_routes(app, ns):
         messages: list[RetrievalMessage]
         max_tokens: int = 4000
         temperature: float = 0
+        stream: bool = False
 
     @app.post("/mcp/v1/chat/completions")
     @app.post("/v1/chat/completions")
@@ -425,7 +427,20 @@ def attach_knowledge_routes(app, ns):
         answer = ("DATARA retrieved knowledge (use as evidence; verify the linked sources):\n\n" +
                   "\n\n".join(context)) if context else "DATARA found no matching records in its current indexed knowledge. The model should answer from its own knowledge or request live search."
         now = int(time.time())
-        return {"id":"chatcmpl-datara-"+str(now),"object":"chat.completion","created":now,
+        completion_id = "chatcmpl-datara-" + str(now)
+        if body.stream:
+            def stream_chunks():
+                first = {"id":completion_id,"object":"chat.completion.chunk","created":now,
+                  "model":"datara-brain","choices":[{"index":0,
+                  "delta":{"role":"assistant","content":answer},"finish_reason":None}]}
+                final = {"id":completion_id,"object":"chat.completion.chunk","created":now,
+                  "model":"datara-brain","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+                yield "data: " + json.dumps(first, separators=(",",":")) + "\n\n"
+                yield "data: " + json.dumps(final, separators=(",",":")) + "\n\n"
+                yield "data: [DONE]\n\n"
+            return StreamingResponse(stream_chunks(), media_type="text/event-stream",
+              headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
+        return {"id":completion_id,"object":"chat.completion","created":now,
           "model":"datara-brain","choices":[{"index":0,"message":{"role":"assistant","content":answer},
           "finish_reason":"stop"}],"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0},
           "datara":{"retrieval_only":True,"matches":len(ranked),"sources":[x.get("url") for x in ranked[:12]]}}
