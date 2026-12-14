@@ -383,7 +383,9 @@ def attach_knowledge_routes(app, ns):
     def ingest_wikipedia(authorization: str = Header(default="")):
         # Protect the network- and database-consuming trigger from anonymous requests.
         secret = os.getenv("CRON_SECRET", "")
-        if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
+        if not secret:
+            raise HTTPException(503, "Wikipedia collection is not configured: set CRON_SECRET in the Vercel project environment and redeploy.")
+        if not hmac.compare_digest(authorization, "Bearer " + secret):
             raise HTTPException(401, "Unauthorized")
         # Same bounded collector is also called by the scheduled job.
         result = collect_wikipedia_batch(ns)
