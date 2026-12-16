@@ -703,7 +703,10 @@ def attach_knowledge_routes(app, ns):
                 raise HTTPException(503, f"The {body.model} model is not deployed yet.") from exc
             except Exception as exc:
                 _logger.exception("DATARA model load failed for %s", body.model)
-                raise HTTPException(503, f"DATARA could not load the selected trained model ({type(exc).__name__}).") from exc
+                error_type = type(exc).__name__
+                if isinstance(exc, ModuleNotFoundError) and exc.name:
+                    error_type += f": {exc.name}"
+                raise HTTPException(503, f"DATARA could not load the selected trained model ({error_type}).") from exc
             model_requested = True
 
         def resolve_answer():
