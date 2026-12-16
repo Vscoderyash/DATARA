@@ -276,6 +276,8 @@ def train_one(model_name, train_rows, val_rows, steps, batch_size, seed):
     best_val = math.inf
     best_step = 0
     started = time.time()
+    log_path = model_dir / "training.jsonl"
+    log_path.write_text("", encoding="utf-8")
     for step in range(1, steps + 1):
         model.train()
         x, y = get_batch(train_data, batch_size, pad_id, device)
@@ -289,6 +291,12 @@ def train_one(model_name, train_rows, val_rows, steps, batch_size, seed):
         if step == 1 or step % 100 == 0 or step == steps:
             val_loss = evaluate(model, val_data, pad_id, device)
             print(f"{model_name} step {step}/{steps} · train loss {loss.item():.4f} · validation loss {val_loss:.4f}", flush=True)
+            with log_path.open("a", encoding="utf-8") as log:
+                log.write(json.dumps({
+                    "event": "validation", "model": model_name, "step": step,
+                    "steps_requested": steps, "training_loss": round(float(loss.item()), 6),
+                    "validation_loss": round(val_loss, 6), "elapsed_seconds": round(time.time() - started, 1),
+                }) + "\n")
             if val_loss < best_val:
                 best_val = val_loss
                 best_step = step
@@ -327,6 +335,11 @@ def train_one(model_name, train_rows, val_rows, steps, batch_size, seed):
     (model_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest["checkpoint_sha256"] = _sha256_file(model_dir / "model.pt")
     (model_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    with log_path.open("a", encoding="utf-8") as log:
+        log.write(json.dumps({"event": "complete", "model": model_name,
+                              "parameter_count": parameters, "best_step": best_step,
+                              "best_validation_loss": round(best_val, 6),
+                              "checkpoint_sha256": manifest["checkpoint_sha256"]}) + "\n")
     print(f"Saved {model_name}: {parameters:,} trainable parameters; validation loss {best_val:.4f}; best step {best_step}", flush=True)
     return manifest
 

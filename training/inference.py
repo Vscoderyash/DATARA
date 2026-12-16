@@ -1,5 +1,7 @@
 """Local, retrieval-grounded inference for DATARA's compact models."""
 import json
+import hashlib
+import io
 from functools import lru_cache
 from pathlib import Path
 
@@ -12,20 +14,41 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL_ROOT = PROJECT_ROOT / "models"
 
 
+def _checkpoint_bytes(directory, manifest):
+    checkpoint = directory / "model.pt"
+    if checkpoint.is_file():
+        checkpoint_bytes = checkpoint.read_bytes()
+    else:
+        parts = sorted(directory.glob("model.pt.part-*"))
+        expected_names = [f"model.pt.part-{index:03d}" for index in range(len(parts))]
+        if not parts or [part.name for part in parts] != expected_names:
+            raise FileNotFoundError(f"{manifest.get('id', 'DATARA')} checkpoint files are incomplete.")
+        checkpoint_bytes = b"".join(part.read_bytes() for part in parts)
+    expected_hash = manifest.get("checkpoint_sha256")
+    actual_hash = hashlib.sha256(checkpoint_bytes).hexdigest()
+    if expected_hash and actual_hash != expected_hash:
+        raise ValueError(f"The {manifest.get('id', 'DATARA')} checkpoint failed its SHA-256 check.")
+    return checkpoint_bytes
+
+
 @lru_cache(maxsize=3)
 def load_model(model_name):
     if model_name not in MODEL_CONFIGS:
         raise ValueError("Unknown DATARA model.")
+    if torch.get_num_threads() > 2:
+        torch.set_num_threads(2)
     directory = MODEL_ROOT / model_name
     checkpoint = directory / "model.pt"
     tokenizer_file = directory / "tokenizer.json"
     manifest_file = directory / "manifest.json"
-    if not checkpoint.is_file() or not tokenizer_file.is_file() or not manifest_file.is_file():
+    checkpoint_parts = list(directory.glob("model.pt.part-*"))
+    if not (checkpoint.is_file() or checkpoint_parts) or not tokenizer_file.is_file() or not manifest_file.is_file():
         raise FileNotFoundError(f"{model_name} is not trained and available on this deployment.")
     config = MODEL_CONFIGS[model_name]
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     model = DATARACompact(config)
-    payload = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    checkpoint_bytes = _checkpoint_bytes(directory, manifest)
+    payload = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=True)
     model.load_state_dict(payload["state_dict"], strict=True)
     model.eval()
     if count_parameters(model) != manifest.get("parameter_count"):

@@ -1,0 +1,21 @@
+{
+  "created_at": "2026-12-16T13:01:38.432142+00:00",
+  "corpus_sha256": "f65208c5a203d64dfd7d25f14ec989d750e5a2ffcf02300c72dd52d7b81df5cc",
+  "models": [
+    {
+      "id": "datara-100k",
+      "parameter_count": 101248,
+      "validation_loss": 5.239956
+    },
+    {
+      "id": "datara-500k",
+      "parameter_count": 500000,
+      "validation_loss": 6.330342
+    },
+    {
+      "id": "datara-1m",
+      "parameter_count": 1000000,
+      "validation_loss": 6.502039
+    }
+  ]
+}

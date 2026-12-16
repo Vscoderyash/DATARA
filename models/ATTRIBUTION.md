@@ -1,0 +1,787 @@
+# DATARA model-training source attribution
+
+These experimental model checkpoints were trained only on source-attributed English Wikipedia introductory text from the DATARA Brain.
+The linked pages provide the article-level attribution. English Wikipedia text is generally available under CC BY-SA 4.0, with exceptions identified by the individual page or its source material.
+
+- Terms of Use: https://foundation.wikimedia.org/wiki/Terms_of_Use
+- CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+- Snapshot: 2026-12-16T12:25:55.059089+00:00
+- Corpus SHA-256: `f65208c5a203d64dfd7d25f14ec989d750e5a2ffcf02300c72dd52d7b81df5cc`
+- Clean source records: 774
+
+## Attributed pages
+
+- [Physics](https://en.wikipedia.org/wiki/Physics) — Physics
+- [Science](https://en.wikipedia.org/wiki/Science) — Science
+- [Scientism](https://en.wikipedia.org/wiki/Scientism) — Science
+- [Outline of science](https://en.wikipedia.org/wiki/Outline_of_science) — Science
+- [Scientific lacuna](https://en.wikipedia.org/wiki/Scientific_lacuna) — Science
+- [Peter Lwabi](https://en.wikipedia.org/wiki/Peter_Lwabi) — Science
+- [Eurotrac](https://en.wikipedia.org/wiki/Eurotrac) — Science
+- [Ideonomy](https://en.wikipedia.org/wiki/Ideonomy) — Science
+- [Scienticide](https://en.wikipedia.org/wiki/Scienticide) — Science
+- [AIC Judd Award](https://en.wikipedia.org/wiki/AIC_Judd_Award) — Physics
+- [Hydroclimatology](https://en.wikipedia.org/wiki/Hydroclimatology) — Science
+- [Gutenberg Health Study](https://en.wikipedia.org/wiki/Gutenberg_Health_Study) — Science
+- [Cyberpunk](https://en.wikipedia.org/wiki/Cyberpunk) — Technology
+- [History of science and technology](https://en.wikipedia.org/wiki/History_of_science_and_technology) — Technology
+- [Technology](https://en.wikipedia.org/wiki/Technology) — Technology
+- [Cultural lag](https://en.wikipedia.org/wiki/Cultural_lag) — Technology
+- [Gerontechnology](https://en.wikipedia.org/wiki/Gerontechnology) — Technology
+- [Outline of technology](https://en.wikipedia.org/wiki/Outline_of_technology) — Technology
+- [Criticism of technology](https://en.wikipedia.org/wiki/Criticism_of_technology) — Technology
+- [De-extinction](https://en.wikipedia.org/wiki/De-extinction) — Technology
+- [Future technology](https://en.wikipedia.org/wiki/Future_technology) — Technology
+- [Il Makiage](https://en.wikipedia.org/wiki/Il_Makiage) — Technology
+- [Gigabit Multimedia Serial Link](https://en.wikipedia.org/wiki/Gigabit_Multimedia_Serial_Link) — Technology
+- [Digital ecology](https://en.wikipedia.org/wiki/Digital_ecology) — Technology
+- [Flyover (Apple Maps)](https://en.wikipedia.org/wiki/Flyover_(Apple_Maps)) — Technology
+- [Closed-loop geothermal](https://en.wikipedia.org/wiki/Closed-loop_geothermal) — Technology
+- [Hot stab](https://en.wikipedia.org/wiki/Hot_stab) — Technology
+- [Impairment detection technology](https://en.wikipedia.org/wiki/Impairment_detection_technology) — Technology
+- [2024 Mobile Guardian security breach](https://en.wikipedia.org/wiki/2024_Mobile_Guardian_security_breach) — Technology
+- [Airbyte](https://en.wikipedia.org/wiki/Airbyte) — Technology
+- [Robot control](https://en.wikipedia.org/wiki/Robot_control) — Technology
+- [Snakebot](https://en.wikipedia.org/wiki/Snakebot) — Technology
+- [Seamless branching](https://en.wikipedia.org/wiki/Seamless_branching) — Technology
+- [List of science and technology awards for women](https://en.wikipedia.org/wiki/List_of_science_and_technology_awards_for_women) — Technology
+- [Mobile cloud storage](https://en.wikipedia.org/wiki/Mobile_cloud_storage) — Technology
+- [Product ecosystem theory](https://en.wikipedia.org/wiki/Product_ecosystem_theory) — Technology
+- [Singularity studies](https://en.wikipedia.org/wiki/Singularity_studies) — Technology
+- [Representational harm](https://en.wikipedia.org/wiki/Representational_harm) — Technology
+- [Moral outsourcing](https://en.wikipedia.org/wiki/Moral_outsourcing) — Technology
+- [Motograph News Bulletin](https://en.wikipedia.org/wiki/Motograph_News_Bulletin) — Technology
+- [QpiAI-Indus](https://en.wikipedia.org/wiki/QpiAI-Indus) — Technology
+- [STOP CSAM Act](https://en.wikipedia.org/wiki/STOP_CSAM_Act) — Technology
+- [Justice technology](https://en.wikipedia.org/wiki/Justice_technology) — Technology
+- [Virtual environment software](https://en.wikipedia.org/wiki/Virtual_environment_software) — Technology
+- [Technology and society](https://en.wikipedia.org/wiki/Technology_and_society) — Technology
+- [Technosignature](https://en.wikipedia.org/wiki/Technosignature) — Technology
+- [Technological determinism](https://en.wikipedia.org/wiki/Technological_determinism) — Technology
+- [X-ray Reconstruction of Moving Morphology](https://en.wikipedia.org/wiki/X-ray_Reconstruction_of_Moving_Morphology) — Technology
+- [Technosphere](https://en.wikipedia.org/wiki/Technosphere) — Technology
+- [Technological platform](https://en.wikipedia.org/wiki/Technological_platform) — Technology
+- [Historicism](https://en.wikipedia.org/wiki/Historicism) — History
+- [Environmental history](https://en.wikipedia.org/wiki/Environmental_history) — History
+- [Outline of history](https://en.wikipedia.org/wiki/Outline_of_history) — History
+- [Biography](https://en.wikipedia.org/wiki/Biography) — History
+- [History](https://en.wikipedia.org/wiki/History) — History
+- [Historical figure](https://en.wikipedia.org/wiki/Historical_figure) — History
+- [Local history](https://en.wikipedia.org/wiki/Local_history) — History
+- [Glossary of history](https://en.wikipedia.org/wiki/Glossary_of_history) — History
+- [History of marriage](https://en.wikipedia.org/wiki/History_of_marriage) — History
+- [National memory](https://en.wikipedia.org/wiki/National_memory) — History
+- [Historical significance](https://en.wikipedia.org/wiki/Historical_significance) — History
+- [Historical culture](https://en.wikipedia.org/wiki/Historical_culture) — History
+- [Historical game studies](https://en.wikipedia.org/wiki/Historical_game_studies) — History
+- [History and culture of trictrac](https://en.wikipedia.org/wiki/History_and_culture_of_trictrac) — History
+- [Mathematics](https://en.wikipedia.org/wiki/Mathematics) — Mathematics
+- [Recreational mathematics](https://en.wikipedia.org/wiki/Recreational_mathematics) — Mathematics
+- [Language of mathematics](https://en.wikipedia.org/wiki/Language_of_mathematics) — Mathematics
+- [Vuong's closeness test](https://en.wikipedia.org/wiki/Vuong%27s_closeness_test) — Mathematics
+- [FrontierMath](https://en.wikipedia.org/wiki/FrontierMath) — Mathematics
+- [Yellow brick road (mathematics)](https://en.wikipedia.org/wiki/Yellow_brick_road_(mathematics)) — Mathematics
+- [Mathematics Anxiety Rating Scale](https://en.wikipedia.org/wiki/Mathematics_Anxiety_Rating_Scale) — Mathematics
+- [Modern physics](https://en.wikipedia.org/wiki/Modern_physics) — Physics
+- [Jacchia Reference Atmosphere](https://en.wikipedia.org/wiki/Jacchia_Reference_Atmosphere) — Physics
+- [Edge states](https://en.wikipedia.org/wiki/Edge_states) — Physics
+- [HUN-REN Wigner Research Centre for Physics](https://en.wikipedia.org/wiki/HUN-REN_Wigner_Research_Centre_for_Physics) — Physics
+- [Electrostatic solitary wave](https://en.wikipedia.org/wiki/Electrostatic_solitary_wave) — Physics
+- [Missile lofting](https://en.wikipedia.org/wiki/Missile_lofting) — Physics
+- [Frenesy (physics)](https://en.wikipedia.org/wiki/Frenesy_(physics)) — Physics
+- [Atominstitute](https://en.wikipedia.org/wiki/Atominstitute) — Physics
+- [Large Enriched Germanium Experiment for Neutrinoless BB Decay](https://en.wikipedia.org/wiki/Large_Enriched_Germanium_Experiment_for_Neutrinoless_BB_Decay) — Physics
+- [Naïve physics](https://en.wikipedia.org/wiki/Na%C3%AFve_physics) — Physics
+- [Thermal energy](https://en.wikipedia.org/wiki/Thermal_energy) — Physics
+- [Nucleation](https://en.wikipedia.org/wiki/Nucleation) — Chemistry
+- [Perfect fluid](https://en.wikipedia.org/wiki/Perfect_fluid) — Physics
+- [Solar core](https://en.wikipedia.org/wiki/Solar_core) — Physics
+- [Surface stress](https://en.wikipedia.org/wiki/Surface_stress) — Physics
+- [Plasmaron](https://en.wikipedia.org/wiki/Plasmaron) — Physics
+- [Quasi-isodynamic stellarator](https://en.wikipedia.org/wiki/Quasi-isodynamic_stellarator) — Physics
+- [Shockwave cosmology](https://en.wikipedia.org/wiki/Shockwave_cosmology) — Physics
+- [Nottingham effect](https://en.wikipedia.org/wiki/Nottingham_effect) — Physics
+- [Physics of Life](https://en.wikipedia.org/wiki/Physics_of_Life) — Physics
+- [Synchronous lateral excitation](https://en.wikipedia.org/wiki/Synchronous_lateral_excitation) — Physics
+- [Toroidal solenoid](https://en.wikipedia.org/wiki/Toroidal_solenoid) — Physics
+- [Wohlfarth Lectureship](https://en.wikipedia.org/wiki/Wohlfarth_Lectureship) — Physics
+- [Zak phase](https://en.wikipedia.org/wiki/Zak_phase) — Physics
+- [Atom](https://en.wikipedia.org/wiki/Atom) — Chemistry
+- [Alloy](https://en.wikipedia.org/wiki/Alloy) — Chemistry
+- [Allotropy](https://en.wikipedia.org/wiki/Allotropy) — Chemistry
+- [Chemistry](https://en.wikipedia.org/wiki/Chemistry) — Chemistry
+- [Astrochemistry](https://en.wikipedia.org/wiki/Astrochemistry) — Chemistry
+- [Atmospheric chemistry](https://en.wikipedia.org/wiki/Atmospheric_chemistry) — Chemistry
+- [Amateur chemistry](https://en.wikipedia.org/wiki/Amateur_chemistry) — Chemistry
+- [Arens–van Dorp synthesis](https://en.wikipedia.org/wiki/Arens%E2%80%93van_Dorp_synthesis) — Chemistry
+- [Actinide chemistry](https://en.wikipedia.org/wiki/Actinide_chemistry) — Chemistry
+- [Biliprotein](https://en.wikipedia.org/wiki/Biliprotein) — Chemistry
+- [Benzimidazolone pigments](https://en.wikipedia.org/wiki/Benzimidazolone_pigments) — Chemistry
+- [Chemical biology](https://en.wikipedia.org/wiki/Chemical_biology) — Chemistry
+- [The central science](https://en.wikipedia.org/wiki/The_central_science) — Chemistry
+- [Carryover effect](https://en.wikipedia.org/wiki/Carryover_effect) — Chemistry
+- [Bittern (salt)](https://en.wikipedia.org/wiki/Bittern_(salt)) — Chemistry
+- [Biophysical chemistry](https://en.wikipedia.org/wiki/Biophysical_chemistry) — Chemistry
+- [Chemical bath deposition](https://en.wikipedia.org/wiki/Chemical_bath_deposition) — Chemistry
+- [Bioconcentration](https://en.wikipedia.org/wiki/Bioconcentration) — Chemistry
+- [Charged aerosol detector](https://en.wikipedia.org/wiki/Charged_aerosol_detector) — Chemistry
+- [Building block (chemistry)](https://en.wikipedia.org/wiki/Building_block_(chemistry)) — Chemistry
+- [C1 chemistry](https://en.wikipedia.org/wiki/C1_chemistry) — Chemistry
+- [Calconcarboxylic acid](https://en.wikipedia.org/wiki/Calconcarboxylic_acid) — Chemistry
+- [Carbodiphosphoranes](https://en.wikipedia.org/wiki/Carbodiphosphoranes) — Chemistry
+- [Chemical element](https://en.wikipedia.org/wiki/Chemical_element) — Chemistry
+- [Chemical reaction](https://en.wikipedia.org/wiki/Chemical_reaction) — Chemistry
+- [Chemical synthesis](https://en.wikipedia.org/wiki/Chemical_synthesis) — Chemistry
+- [Chemical equation](https://en.wikipedia.org/wiki/Chemical_equation) — Chemistry
+- [Chemical state](https://en.wikipedia.org/wiki/Chemical_state) — Chemistry
+- [Chemical technologist](https://en.wikipedia.org/wiki/Chemical_technologist) — Chemistry
+- [Chemical library](https://en.wikipedia.org/wiki/Chemical_library) — Chemistry
+- [Chemical similarity](https://en.wikipedia.org/wiki/Chemical_similarity) — Chemistry
+- [Chemical compound](https://en.wikipedia.org/wiki/Chemical_compound) — Chemistry
+- [Chemical free](https://en.wikipedia.org/wiki/Chemical_free) — Chemistry
+- [Chemoproteomics](https://en.wikipedia.org/wiki/Chemoproteomics) — Chemistry
+- [Chirgwin–Coulson weights](https://en.wikipedia.org/wiki/Chirgwin%E2%80%93Coulson_weights) — Chemistry
+- [Crystallography](https://en.wikipedia.org/wiki/Crystallography) — Chemistry
+- [Clandestine chemistry](https://en.wikipedia.org/wiki/Clandestine_chemistry) — Chemistry
+- [Core–shell semiconductor nanocrystal](https://en.wikipedia.org/wiki/Core%E2%80%93shell_semiconductor_nanocrystal) — Chemistry
+- [Colloidal probe technique](https://en.wikipedia.org/wiki/Colloidal_probe_technique) — Chemistry
+- [Congener (chemistry)](https://en.wikipedia.org/wiki/Congener_(chemistry)) — Chemistry
+- [Crossover experiment (chemistry)](https://en.wikipedia.org/wiki/Crossover_experiment_(chemistry)) — Chemistry
+- [Chromogen](https://en.wikipedia.org/wiki/Chromogen) — Chemistry
+- [Compound Interest (website)](https://en.wikipedia.org/wiki/Compound_Interest_(website)) — Chemistry
+- [Compliance constants](https://en.wikipedia.org/wiki/Compliance_constants) — Chemistry
+- [Cononsolvency](https://en.wikipedia.org/wiki/Cononsolvency) — Chemistry
+- [Corrosion inhibitors for the petroleum industry](https://en.wikipedia.org/wiki/Corrosion_inhibitors_for_the_petroleum_industry) — Chemistry
+- [Chromotropic dye](https://en.wikipedia.org/wiki/Chromotropic_dye) — Chemistry
+- [Environmental chemistry](https://en.wikipedia.org/wiki/Environmental_chemistry) — Chemistry
+- [Equivalent weight](https://en.wikipedia.org/wiki/Equivalent_weight) — Chemistry
+- [Electrolysed water](https://en.wikipedia.org/wiki/Electrolysed_water) — Chemistry
+- [Estimated maximum possible concentration](https://en.wikipedia.org/wiki/Estimated_maximum_possible_concentration) — Chemistry
+- [Double layer forces](https://en.wikipedia.org/wiki/Double_layer_forces) — Chemistry
+- [DePriester chart](https://en.wikipedia.org/wiki/DePriester_chart) — Chemistry
+- [Electroconductive carbon black](https://en.wikipedia.org/wiki/Electroconductive_carbon_black) — Chemistry
+- [Decay technique](https://en.wikipedia.org/wiki/Decay_technique) — Chemistry
+- [Cyclosiloxane](https://en.wikipedia.org/wiki/Cyclosiloxane) — Chemistry
+- [Energy-rich species](https://en.wikipedia.org/wiki/Energy-rich_species) — Chemistry
+- [Direct reduction](https://en.wikipedia.org/wiki/Direct_reduction) — Chemistry
+- [Dark oxygen](https://en.wikipedia.org/wiki/Dark_oxygen) — Chemistry
+- [Fluorescence](https://en.wikipedia.org/wiki/Fluorescence) — Chemistry
+- [Eutectic system](https://en.wikipedia.org/wiki/Eutectic_system) — Chemistry
+- [Green chemistry](https://en.wikipedia.org/wiki/Green_chemistry) — Chemistry
+- [Forensic chemistry](https://en.wikipedia.org/wiki/Forensic_chemistry) — Chemistry
+- [Glossary of chemistry terms](https://en.wikipedia.org/wiki/Glossary_of_chemistry_terms) — Chemistry
+- [Free element](https://en.wikipedia.org/wiki/Free_element) — Chemistry
+- [C-glycosyl tryptophan](https://en.wikipedia.org/wiki/C-glycosyl_tryptophan) — Chemistry
+- [Ioliomics](https://en.wikipedia.org/wiki/Ioliomics) — Chemistry
+- [Field effect (chemistry)](https://en.wikipedia.org/wiki/Field_effect_(chemistry)) — Chemistry
+- [Intrinsic DNA fluorescence](https://en.wikipedia.org/wiki/Intrinsic_DNA_fluorescence) — Chemistry
+- [Grupo Fertiberia](https://en.wikipedia.org/wiki/Grupo_Fertiberia) — Chemistry
+- [Mechanochemistry](https://en.wikipedia.org/wiki/Mechanochemistry) — Chemistry
+- [Landolt–Börnstein](https://en.wikipedia.org/wiki/Landolt%E2%80%93B%C3%B6rnstein) — Chemistry
+- [Microscale chemistry](https://en.wikipedia.org/wiki/Microscale_chemistry) — Chemistry
+- [Micro-X-ray fluorescence](https://en.wikipedia.org/wiki/Micro-X-ray_fluorescence) — Chemistry
+- [Magnetochemistry](https://en.wikipedia.org/wiki/Magnetochemistry) — Chemistry
+- [Methane functionalization](https://en.wikipedia.org/wiki/Methane_functionalization) — Chemistry
+- [Microfluidic cell culture](https://en.wikipedia.org/wiki/Microfluidic_cell_culture) — Chemistry
+- [Liquid nitrogen wash](https://en.wikipedia.org/wiki/Liquid_nitrogen_wash) — Chemistry
+- [Metal assisted chemical etching](https://en.wikipedia.org/wiki/Metal_assisted_chemical_etching) — Chemistry
+- [Microsegregation](https://en.wikipedia.org/wiki/Microsegregation) — Chemistry
+- [Mental gland](https://en.wikipedia.org/wiki/Mental_gland) — Chemistry
+- [Molecule](https://en.wikipedia.org/wiki/Molecule) — Chemistry
+- [Organic chemistry](https://en.wikipedia.org/wiki/Organic_chemistry) — Chemistry
+- [Mixture](https://en.wikipedia.org/wiki/Mixture) — Chemistry
+- [Natural product](https://en.wikipedia.org/wiki/Natural_product) — Chemistry
+- [Particle aggregation](https://en.wikipedia.org/wiki/Particle_aggregation) — Chemistry
+- [Organolithium chemistry](https://en.wikipedia.org/wiki/Organolithium_chemistry) — Chemistry
+- [Particle deposition](https://en.wikipedia.org/wiki/Particle_deposition) — Chemistry
+- [Mixed oxidant](https://en.wikipedia.org/wiki/Mixed_oxidant) — Chemistry
+- [Random sequential adsorption](https://en.wikipedia.org/wiki/Random_sequential_adsorption) — Chemistry
+- [Negative air ions](https://en.wikipedia.org/wiki/Negative_air_ions) — Chemistry
+- [N-Sulfonylimine](https://en.wikipedia.org/wiki/N-Sulfonylimine) — Chemistry
+- [Photochemistry](https://en.wikipedia.org/wiki/Photochemistry) — Chemistry
+- [Phytochemistry](https://en.wikipedia.org/wiki/Phytochemistry) — Chemistry
+- [Philosophy of chemistry](https://en.wikipedia.org/wiki/Philosophy_of_chemistry) — Chemistry
+- [Radioanalytical chemistry](https://en.wikipedia.org/wiki/Radioanalytical_chemistry) — Chemistry
+- [Pressure-induced hydration](https://en.wikipedia.org/wiki/Pressure-induced_hydration) — Chemistry
+- [Rayleigh fractionation](https://en.wikipedia.org/wiki/Rayleigh_fractionation) — Chemistry
+- [Photopharmacology](https://en.wikipedia.org/wiki/Photopharmacology) — Chemistry
+- [Phenol sulfur transferase deficiency](https://en.wikipedia.org/wiki/Phenol_sulfur_transferase_deficiency) — Chemistry
+- [Phosphorimidazolide](https://en.wikipedia.org/wiki/Phosphorimidazolide) — Chemistry
+- [Probico](https://en.wikipedia.org/wiki/Probico) — Chemistry
+- [Plastic-to-Liquid](https://en.wikipedia.org/wiki/Plastic-to-Liquid) — Chemistry
+- [Protoberberine alkaloids](https://en.wikipedia.org/wiki/Protoberberine_alkaloids) — Chemistry
+- [Supramolecular chemistry](https://en.wikipedia.org/wiki/Supramolecular_chemistry) — Chemistry
+- [Superplasticizer](https://en.wikipedia.org/wiki/Superplasticizer) — Chemistry
+- [Soft chemistry](https://en.wikipedia.org/wiki/Soft_chemistry) — Chemistry
+- [Scale (chemistry)](https://en.wikipedia.org/wiki/Scale_(chemistry)) — Chemistry
+- [Structural chemistry](https://en.wikipedia.org/wiki/Structural_chemistry) — Chemistry
+- [Solid-state electrolyte](https://en.wikipedia.org/wiki/Solid-state_electrolyte) — Chemistry
+- [School of Molecular Sciences](https://en.wikipedia.org/wiki/School_of_Molecular_Sciences) — Chemistry
+- [Superelectrophilic anion](https://en.wikipedia.org/wiki/Superelectrophilic_anion) — Chemistry
+- [Stable phosphorus radicals](https://en.wikipedia.org/wiki/Stable_phosphorus_radicals) — Chemistry
+- [Shape of the atomic nucleus](https://en.wikipedia.org/wiki/Shape_of_the_atomic_nucleus) — Chemistry
+- [Single-cell nanoencapsulation](https://en.wikipedia.org/wiki/Single-cell_nanoencapsulation) — Chemistry
+- [Sinner's circle](https://en.wikipedia.org/wiki/Sinner%27s_circle) — Chemistry
+- [Triboluminescence](https://en.wikipedia.org/wiki/Triboluminescence) — Chemistry
+- [Wet chemistry](https://en.wikipedia.org/wiki/Wet_chemistry) — Chemistry
+- [TOP Assay](https://en.wikipedia.org/wiki/TOP_Assay) — Chemistry
+- [Supramolecular coordination complex](https://en.wikipedia.org/wiki/Supramolecular_coordination_complex) — Chemistry
+- [Biologist](https://en.wikipedia.org/wiki/Biologist) — Biology
+- [Biology of romantic love](https://en.wikipedia.org/wiki/Biology_of_romantic_love) — Biology
+- [Biological constraints](https://en.wikipedia.org/wiki/Biological_constraints) — Biology
+- [Biology](https://en.wikipedia.org/wiki/Biology) — Biology
+- [Chlororespiration](https://en.wikipedia.org/wiki/Chlororespiration) — Biology
+- [Biospeleology](https://en.wikipedia.org/wiki/Biospeleology) — Biology
+- [Bibliography of encyclopedias: biology](https://en.wikipedia.org/wiki/Bibliography_of_encyclopedias:_biology) — Biology
+- [Bioactive terrarium](https://en.wikipedia.org/wiki/Bioactive_terrarium) — Biology
+- [Dermestarium](https://en.wikipedia.org/wiki/Dermestarium) — Biology
+- [Cancer exodus hypothesis](https://en.wikipedia.org/wiki/Cancer_exodus_hypothesis) — Biology
+- [Bioliteracy](https://en.wikipedia.org/wiki/Bioliteracy) — Biology
+- [Endogeny (biology)](https://en.wikipedia.org/wiki/Endogeny_(biology)) — Biology
+- [High throughput biology](https://en.wikipedia.org/wiki/High_throughput_biology) — Biology
+- [Mechanical hemolytic anemia](https://en.wikipedia.org/wiki/Mechanical_hemolytic_anemia) — Biology
+- [Nosphistica minutispina](https://en.wikipedia.org/wiki/Nosphistica_minutispina) — Biology
+- [Erinacin](https://en.wikipedia.org/wiki/Erinacin) — Biology
+- [Interdigitation](https://en.wikipedia.org/wiki/Interdigitation) — Biology
+- [Plasmagene](https://en.wikipedia.org/wiki/Plasmagene) — Biology
+- [Poison exon](https://en.wikipedia.org/wiki/Poison_exon) — Medicine
+- [Polylecty](https://en.wikipedia.org/wiki/Polylecty) — Biology
+- [Functional information](https://en.wikipedia.org/wiki/Functional_information) — Biology
+- [Fragmentomics](https://en.wikipedia.org/wiki/Fragmentomics) — Biology
+- [HET-S](https://en.wikipedia.org/wiki/HET-S) — Biology
+- [Universality–diversity paradigm](https://en.wikipedia.org/wiki/Universality%E2%80%93diversity_paradigm) — Biology
+- [Tokogeny](https://en.wikipedia.org/wiki/Tokogeny) — Biology
+- [Spatial biology](https://en.wikipedia.org/wiki/Spatial_biology) — Biology
+- [Bioregion](https://en.wikipedia.org/wiki/Bioregion) — Geography
+- [Environmental studies](https://en.wikipedia.org/wiki/Environmental_studies) — Geography
+- [Distance decay](https://en.wikipedia.org/wiki/Distance_decay) — Geography
+- [Extreme environment](https://en.wikipedia.org/wiki/Extreme_environment) — Geography
+- [Economic restructuring](https://en.wikipedia.org/wiki/Economic_restructuring) — Geography
+- [Geography](https://en.wikipedia.org/wiki/Geography) — Geography
+- [Outline of geography](https://en.wikipedia.org/wiki/Outline_of_geography) — Geography
+- [Geo-literacy](https://en.wikipedia.org/wiki/Geo-literacy) — Geography
+- [Exploration](https://en.wikipedia.org/wiki/Exploration) — Geography
+- [Governmentality](https://en.wikipedia.org/wiki/Governmentality) — Geography
+- [Landlocked developing countries](https://en.wikipedia.org/wiki/Landlocked_developing_countries) — Geography
+- [Religion and geography](https://en.wikipedia.org/wiki/Religion_and_geography) — Geography
+- [Rank–size distribution](https://en.wikipedia.org/wiki/Rank%E2%80%93size_distribution) — Geography
+- [Geo-replication](https://en.wikipedia.org/wiki/Geo-replication) — Geography
+- [Geocriticism](https://en.wikipedia.org/wiki/Geocriticism) — Geography
+- [Internet geography](https://en.wikipedia.org/wiki/Internet_geography) — Geography
+- [International date line in Judaism](https://en.wikipedia.org/wiki/International_date_line_in_Judaism) — Geography
+- [Geography of aging](https://en.wikipedia.org/wiki/Geography_of_aging) — Geography
+- [Geographic contiguity](https://en.wikipedia.org/wiki/Geographic_contiguity) — Geography
+- [Geohumanities](https://en.wikipedia.org/wiki/Geohumanities) — Geography
+- [Shoreline segmentation](https://en.wikipedia.org/wiki/Shoreline_segmentation) — Geography
+- [Spatial mismatch](https://en.wikipedia.org/wiki/Spatial_mismatch) — Geography
+- [Small Island Developing States](https://en.wikipedia.org/wiki/Small_Island_Developing_States) — Geography
+- [Spatial justice](https://en.wikipedia.org/wiki/Spatial_justice) — Geography
+- [Solar equator](https://en.wikipedia.org/wiki/Solar_equator) — Geography
+- [Spatial citizenship](https://en.wikipedia.org/wiki/Spatial_citizenship) — Geography
+- [Computer science](https://en.wikipedia.org/wiki/Computer_science) — Computer science
+- [Dekker's algorithm](https://en.wikipedia.org/wiki/Dekker%27s_algorithm) — Computer science
+- [Outline of computer science](https://en.wikipedia.org/wiki/Outline_of_computer_science) — Computer science
+- [Boolean](https://en.wikipedia.org/wiki/Boolean) — Computer science
+- [Computer](https://en.wikipedia.org/wiki/Computer) — Computer science
+- [Computer science in sport](https://en.wikipedia.org/wiki/Computer_science_in_sport) — Computer science
+- [Glossary of computer science](https://en.wikipedia.org/wiki/Glossary_of_computer_science) — Computer science
+- [Agnostic (data)](https://en.wikipedia.org/wiki/Agnostic_(data)) — Computer science
+- [Filter and refine](https://en.wikipedia.org/wiki/Filter_and_refine) — Computer science
+- [Computational gastronomy](https://en.wikipedia.org/wiki/Computational_gastronomy) — Computer science
+- [Catalytic computing](https://en.wikipedia.org/wiki/Catalytic_computing) — Computer science
+- [Computer Science and Engineering Building (UC San Diego)](https://en.wikipedia.org/wiki/Computer_Science_and_Engineering_Building_(UC_San_Diego)) — Computer science
+- [Peripheral](https://en.wikipedia.org/wiki/Peripheral) — Computer science
+- [Prefetching](https://en.wikipedia.org/wiki/Prefetching) — Computer science
+- [Technology transfer in computer science](https://en.wikipedia.org/wiki/Technology_transfer_in_computer_science) — Computer science
+- [List of abstractions (computer science)](https://en.wikipedia.org/wiki/List_of_abstractions_(computer_science)) — Computer science
+- [Fly algorithm](https://en.wikipedia.org/wiki/Fly_algorithm) — Computer science
+- [Transition (computer science)](https://en.wikipedia.org/wiki/Transition_(computer_science)) — Computer science
+- [LinkML](https://en.wikipedia.org/wiki/LinkML) — Computer science
+- [Unicode bidirectional algorithm](https://en.wikipedia.org/wiki/Unicode_bidirectional_algorithm) — Computer science
+- [Michael Truell](https://en.wikipedia.org/wiki/Michael_Truell) — Computer science
+- [Semantic SLAM](https://en.wikipedia.org/wiki/Semantic_SLAM) — Computer science
+- [Artificial intelligence](https://en.wikipedia.org/wiki/Artificial_intelligence) — Artificial intelligence
+- [.ai](https://en.wikipedia.org/wiki/.ai) — Artificial intelligence
+- [Admissible heuristic](https://en.wikipedia.org/wiki/Admissible_heuristic) — Artificial intelligence
+- [AI agent](https://en.wikipedia.org/wiki/AI_agent) — Artificial intelligence
+- [Actor-critic algorithm](https://en.wikipedia.org/wiki/Actor-critic_algorithm) — Artificial intelligence
+- [List of artificial intelligence journals](https://en.wikipedia.org/wiki/List_of_artificial_intelligence_journals) — Artificial intelligence
+- [2025–present global memory supply shortage](https://en.wikipedia.org/wiki/2025%E2%80%93present_global_memory_supply_shortage) — Artificial intelligence
+- [Agent verification](https://en.wikipedia.org/wiki/Agent_verification) — Artificial intelligence
+- [The 2028 Global Intelligence Crisis](https://en.wikipedia.org/wiki/The_2028_Global_Intelligence_Crisis) — Artificial intelligence
+- [Agent harness](https://en.wikipedia.org/wiki/Agent_harness) — Artificial intelligence
+- [Agent experience](https://en.wikipedia.org/wiki/Agent_experience) — Artificial intelligence
+- [AI effect](https://en.wikipedia.org/wiki/AI_effect) — Artificial intelligence
+- [AI alignment](https://en.wikipedia.org/wiki/AI_alignment) — Artificial intelligence
+- [AI literacy](https://en.wikipedia.org/wiki/AI_literacy) — Artificial intelligence
+- [AI Gigafactory](https://en.wikipedia.org/wiki/AI_Gigafactory) — Artificial intelligence
+- [AI browser](https://en.wikipedia.org/wiki/AI_browser) — Artificial intelligence
+- [AI anthropomorphism](https://en.wikipedia.org/wiki/AI_anthropomorphism) — Artificial intelligence
+- [AI data center](https://en.wikipedia.org/wiki/AI_data_center) — Artificial intelligence
+- [The AI Con](https://en.wikipedia.org/wiki/The_AI_Con) — Artificial intelligence
+- [AI infrastructure](https://en.wikipedia.org/wiki/AI_infrastructure) — Artificial intelligence
+- [AI build-out financing](https://en.wikipedia.org/wiki/AI_build-out_financing) — Artificial intelligence
+- [AI auditing](https://en.wikipedia.org/wiki/AI_auditing) — Artificial intelligence
+- [AI Darwin Awards](https://en.wikipedia.org/wiki/AI_Darwin_Awards) — Artificial intelligence
+- [AI safety](https://en.wikipedia.org/wiki/AI_safety) — Artificial intelligence
+- [AI washing](https://en.wikipedia.org/wiki/AI_washing) — Artificial intelligence
+- [AI nationalism](https://en.wikipedia.org/wiki/AI_nationalism) — Artificial intelligence
+- [AI scribe](https://en.wikipedia.org/wiki/AI_scribe) — Artificial intelligence
+- [AI Mode](https://en.wikipedia.org/wiki/AI_Mode) — Artificial intelligence
+- [AI-assisted software development](https://en.wikipedia.org/wiki/AI-assisted_software_development) — Artificial intelligence
+- [AI wrapper](https://en.wikipedia.org/wiki/AI_wrapper) — Artificial intelligence
+- [AI observability](https://en.wikipedia.org/wiki/AI_observability) — Artificial intelligence
+- [AI sovereignty](https://en.wikipedia.org/wiki/AI_sovereignty) — Artificial intelligence
+- [AI watermarking](https://en.wikipedia.org/wiki/AI_watermarking) — Artificial intelligence
+- [AI Scaling Wall](https://en.wikipedia.org/wiki/AI_Scaling_Wall) — Artificial intelligence
+- [AI-complete](https://en.wikipedia.org/wiki/AI-complete) — Artificial intelligence
+- [Artificial consciousness](https://en.wikipedia.org/wiki/Artificial_consciousness) — Artificial intelligence
+- [Algorithmic probability](https://en.wikipedia.org/wiki/Algorithmic_probability) — Artificial intelligence
+- [Artificial general intelligence](https://en.wikipedia.org/wiki/Artificial_general_intelligence) — Artificial intelligence
+- [Artificial brain](https://en.wikipedia.org/wiki/Artificial_brain) — Artificial intelligence
+- [And–or tree](https://en.wikipedia.org/wiki/And%E2%80%93or_tree) — Artificial intelligence
+- [Applications of artificial intelligence](https://en.wikipedia.org/wiki/Applications_of_artificial_intelligence) — Artificial intelligence
+- [Argumentation framework](https://en.wikipedia.org/wiki/Argumentation_framework) — Artificial intelligence
+- [AIOps](https://en.wikipedia.org/wiki/AIOps) — Artificial intelligence
+- [Ameca (robot)](https://en.wikipedia.org/wiki/Ameca_(robot)) — Artificial intelligence
+- [AI-generated violent extremist content](https://en.wikipedia.org/wiki/AI-generated_violent_extremist_content) — Artificial intelligence
+- [ArtCraft](https://en.wikipedia.org/wiki/ArtCraft) — Artificial intelligence
+- [Artificial intelligence arms race](https://en.wikipedia.org/wiki/Artificial_intelligence_arms_race) — Artificial intelligence
+- [Artificial intelligence of things](https://en.wikipedia.org/wiki/Artificial_intelligence_of_things) — Artificial intelligence
+- [Artificial intelligence and elections](https://en.wikipedia.org/wiki/Artificial_intelligence_and_elections) — Artificial intelligence
+- [Artificial intelligence in education](https://en.wikipedia.org/wiki/Artificial_intelligence_in_education) — Artificial intelligence
+- [Artificial intimacy](https://en.wikipedia.org/wiki/Artificial_intimacy) — Artificial intelligence
+- [Artificial intelligence in spirituality](https://en.wikipedia.org/wiki/Artificial_intelligence_in_spirituality) — Artificial intelligence
+- [Artificial Inventor Project](https://en.wikipedia.org/wiki/Artificial_Inventor_Project) — Artificial intelligence
+- [Artificial intelligence controversies](https://en.wikipedia.org/wiki/Artificial_intelligence_controversies) — Artificial intelligence
+- [Timeline of artificial intelligence risks in global finance](https://en.wikipedia.org/wiki/Timeline_of_artificial_intelligence_risks_in_global_finance) — Artificial intelligence
+- [Artificial Intelligence Appreciation Day](https://en.wikipedia.org/wiki/Artificial_Intelligence_Appreciation_Day) — Artificial intelligence
+- [Artificial intelligence in eLearning](https://en.wikipedia.org/wiki/Artificial_intelligence_in_eLearning) — Artificial intelligence
+- [Artificial intelligence in insurance](https://en.wikipedia.org/wiki/Artificial_intelligence_in_insurance) — Artificial intelligence
+- [Automated Mathematician](https://en.wikipedia.org/wiki/Automated_Mathematician) — Artificial intelligence
+- [Autonomous agent](https://en.wikipedia.org/wiki/Autonomous_agent) — Artificial intelligence
+- [ASR-complete](https://en.wikipedia.org/wiki/ASR-complete) — Artificial intelligence
+- [Artificial reproduction](https://en.wikipedia.org/wiki/Artificial_reproduction) — Artificial intelligence
+- [Autonomic networking](https://en.wikipedia.org/wiki/Autonomic_networking) — Artificial intelligence
+- [Autognostics](https://en.wikipedia.org/wiki/Autognostics) — Artificial intelligence
+- [Attributional calculus](https://en.wikipedia.org/wiki/Attributional_calculus) — Artificial intelligence
+- [Artificial psychology](https://en.wikipedia.org/wiki/Artificial_psychology) — Artificial intelligence
+- [AZFinText](https://en.wikipedia.org/wiki/AZFinText) — Artificial intelligence
+- [Automated negotiation](https://en.wikipedia.org/wiki/Automated_negotiation) — Artificial intelligence
+- [Automated machine learning](https://en.wikipedia.org/wiki/Automated_machine_learning) — Artificial intelligence
+- [Artificial wisdom](https://en.wikipedia.org/wiki/Artificial_wisdom) — Artificial intelligence
+- [Case-based reasoning](https://en.wikipedia.org/wiki/Case-based_reasoning) — Artificial intelligence
+- [Business process automation](https://en.wikipedia.org/wiki/Business_process_automation) — Artificial intelligence
+- [Bongard problem](https://en.wikipedia.org/wiki/Bongard_problem) — Artificial intelligence
+- [Belief–desire–intention model](https://en.wikipedia.org/wiki/Belief%E2%80%93desire%E2%80%93intention_model) — Artificial intelligence
+- [Brain technology](https://en.wikipedia.org/wiki/Brain_technology) — Artificial intelligence
+- [Bayesian programming](https://en.wikipedia.org/wiki/Bayesian_programming) — Artificial intelligence
+- [Behavior informatics](https://en.wikipedia.org/wiki/Behavior_informatics) — Artificial intelligence
+- [Character computing](https://en.wikipedia.org/wiki/Character_computing) — Artificial intelligence
+- [Biohybrid system](https://en.wikipedia.org/wiki/Biohybrid_system) — Artificial intelligence
+- [Class activation mapping](https://en.wikipedia.org/wiki/Class_activation_mapping) — Artificial intelligence
+- [CHAOS (chess)](https://en.wikipedia.org/wiki/CHAOS_(chess)) — Artificial intelligence
+- [Behavioural simulation](https://en.wikipedia.org/wiki/Behavioural_simulation) — Artificial intelligence
+- [Computational intelligence](https://en.wikipedia.org/wiki/Computational_intelligence) — Artificial intelligence
+- [Commonsense knowledge (artificial intelligence)](https://en.wikipedia.org/wiki/Commonsense_knowledge_(artificial_intelligence)) — Artificial intelligence
+- [Connectionist expert system](https://en.wikipedia.org/wiki/Connectionist_expert_system) — Artificial intelligence
+- [Cognitive philology](https://en.wikipedia.org/wiki/Cognitive_philology) — Artificial intelligence
+- [Computer audition](https://en.wikipedia.org/wiki/Computer_audition) — Artificial intelligence
+- [Computational humor](https://en.wikipedia.org/wiki/Computational_humor) — Artificial intelligence
+- [Concurrent MetateM](https://en.wikipedia.org/wiki/Concurrent_MetateM) — Artificial intelligence
+- [Coherent extrapolated volition](https://en.wikipedia.org/wiki/Coherent_extrapolated_volition) — Artificial intelligence
+- [Cognitive computing](https://en.wikipedia.org/wiki/Cognitive_computing) — Artificial intelligence
+- [Computational heuristic intelligence](https://en.wikipedia.org/wiki/Computational_heuristic_intelligence) — Artificial intelligence
+- [Competition in artificial intelligence](https://en.wikipedia.org/wiki/Competition_in_artificial_intelligence) — Artificial intelligence
+- [Comparison of generative AI models](https://en.wikipedia.org/wiki/Comparison_of_generative_AI_models) — Artificial intelligence
+- [Description logic](https://en.wikipedia.org/wiki/Description_logic) — Artificial intelligence
+- [Deep Learning Super Sampling](https://en.wikipedia.org/wiki/Deep_Learning_Super_Sampling) — Artificial intelligence
+- [DABUS](https://en.wikipedia.org/wiki/DABUS) — Artificial intelligence
+- [Data Science and Predictive Analytics](https://en.wikipedia.org/wiki/Data_Science_and_Predictive_Analytics) — Artificial intelligence
+- [Deep Learning Anti-Aliasing](https://en.wikipedia.org/wiki/Deep_Learning_Anti-Aliasing) — Artificial intelligence
+- [Discrimination against robots](https://en.wikipedia.org/wiki/Discrimination_against_robots) — Artificial intelligence
+- [Data annotation](https://en.wikipedia.org/wiki/Data_annotation) — Artificial intelligence
+- [Deadbot](https://en.wikipedia.org/wiki/Deadbot) — Artificial intelligence
+- [Diella (AI system)](https://en.wikipedia.org/wiki/Diella_(AI_system)) — Artificial intelligence
+- [Data-centric AI](https://en.wikipedia.org/wiki/Data-centric_AI) — Artificial intelligence
+- [Dataset shift](https://en.wikipedia.org/wiki/Dataset_shift) — Artificial intelligence
+- [Decline porn](https://en.wikipedia.org/wiki/Decline_porn) — Artificial intelligence
+- [Emergent algorithm](https://en.wikipedia.org/wiki/Emergent_algorithm) — Artificial intelligence
+- [Embodied agent](https://en.wikipedia.org/wiki/Embodied_agent) — Artificial intelligence
+- [Epistemic modal logic](https://en.wikipedia.org/wiki/Epistemic_modal_logic) — Artificial intelligence
+- [Embodied cognitive science](https://en.wikipedia.org/wiki/Embodied_cognitive_science) — Artificial intelligence
+- [Evolutionary developmental robotics](https://en.wikipedia.org/wiki/Evolutionary_developmental_robotics) — Artificial intelligence
+- [Enterprise cognitive system](https://en.wikipedia.org/wiki/Enterprise_cognitive_system) — Artificial intelligence
+- [Dynamic epistemic logic](https://en.wikipedia.org/wiki/Dynamic_epistemic_logic) — Artificial intelligence
+- [Explainable artificial intelligence](https://en.wikipedia.org/wiki/Explainable_artificial_intelligence) — Artificial intelligence
+- [Elements of AI](https://en.wikipedia.org/wiki/Elements_of_AI) — Artificial intelligence
+- [Empowerment (artificial intelligence)](https://en.wikipedia.org/wiki/Empowerment_(artificial_intelligence)) — Artificial intelligence
+- [Environmental impact of AI](https://en.wikipedia.org/wiki/Environmental_impact_of_AI) — Artificial intelligence
+- [Edge inference](https://en.wikipedia.org/wiki/Edge_inference) — Artificial intelligence
+- [Game theory](https://en.wikipedia.org/wiki/Game_theory) — Artificial intelligence
+- [Fuzzy agent](https://en.wikipedia.org/wiki/Fuzzy_agent) — Artificial intelligence
+- [Extremal optimization](https://en.wikipedia.org/wiki/Extremal_optimization) — Artificial intelligence
+- [Gabbay's separation theorem](https://en.wikipedia.org/wiki/Gabbay%27s_separation_theorem) — Artificial intelligence
+- [Gender digital divide](https://en.wikipedia.org/wiki/Gender_digital_divide) — Artificial intelligence
+- [Galaxy AI](https://en.wikipedia.org/wiki/Galaxy_AI) — Artificial intelligence
+- [Feedback neural network](https://en.wikipedia.org/wiki/Feedback_neural_network) — Artificial intelligence
+- [Genie (world model)](https://en.wikipedia.org/wiki/Genie_(world_model)) — Artificial intelligence
+- [Feature store](https://en.wikipedia.org/wiki/Feature_store) — Artificial intelligence
+- [Generative artificial intelligence dependency](https://en.wikipedia.org/wiki/Generative_artificial_intelligence_dependency) — Artificial intelligence
+- [Forethought Technologies](https://en.wikipedia.org/wiki/Forethought_Technologies) — Artificial intelligence
+- [Graphics processing unit](https://en.wikipedia.org/wiki/Graphics_processing_unit) — Artificial intelligence
+- [Hierarchical control system](https://en.wikipedia.org/wiki/Hierarchical_control_system) — Artificial intelligence
+- [Grammar systems theory](https://en.wikipedia.org/wiki/Grammar_systems_theory) — Artificial intelligence
+- [Gödel machine](https://en.wikipedia.org/wiki/G%C3%B6del_machine) — Artificial intelligence
+- [Google Clips](https://en.wikipedia.org/wiki/Google_Clips) — Artificial intelligence
+- [GOLOG](https://en.wikipedia.org/wiki/GOLOG) — Artificial intelligence
+- [Hardware for artificial intelligence](https://en.wikipedia.org/wiki/Hardware_for_artificial_intelligence) — Artificial intelligence
+- [Gibberlink](https://en.wikipedia.org/wiki/Gibberlink) — Artificial intelligence
+- [Hello World: How to be Human in the Age of the Machine](https://en.wikipedia.org/wiki/Hello_World:_How_to_be_Human_in_the_Age_of_the_Machine) — Artificial intelligence
+- [Google Research](https://en.wikipedia.org/wiki/Google_Research) — Artificial intelligence
+- [Goa AI Mission 2027](https://en.wikipedia.org/wiki/Goa_AI_Mission_2027) — Artificial intelligence
+- [Global Index on Responsible AI](https://en.wikipedia.org/wiki/Global_Index_on_Responsible_AI) — Artificial intelligence
+- [Intelligent control](https://en.wikipedia.org/wiki/Intelligent_control) — Artificial intelligence
+- [Instance (computer science)](https://en.wikipedia.org/wiki/Instance_(computer_science)) — Artificial intelligence
+- [Information space analysis](https://en.wikipedia.org/wiki/Information_space_analysis) — Artificial intelligence
+- [Intelligent agent](https://en.wikipedia.org/wiki/Intelligent_agent) — Artificial intelligence
+- [Hybrid intelligent system](https://en.wikipedia.org/wiki/Hybrid_intelligent_system) — Artificial intelligence
+- [Incremental heuristic search](https://en.wikipedia.org/wiki/Incremental_heuristic_search) — Artificial intelligence
+- [Histogram of oriented displacements](https://en.wikipedia.org/wiki/Histogram_of_oriented_displacements) — Artificial intelligence
+- [INDIAai](https://en.wikipedia.org/wiki/INDIAai) — Artificial intelligence
+- [Human-centered AI](https://en.wikipedia.org/wiki/Human-centered_AI) — Artificial intelligence
+- [Human–AI interaction](https://en.wikipedia.org/wiki/Human%E2%80%93AI_interaction) — Artificial intelligence
+- [Knowledge level](https://en.wikipedia.org/wiki/Knowledge_level) — Artificial intelligence
+- [K-line (artificial intelligence)](https://en.wikipedia.org/wiki/K-line_(artificial_intelligence)) — Artificial intelligence
+- [Intelligent database](https://en.wikipedia.org/wiki/Intelligent_database) — Artificial intelligence
+- [Intelligent decision support system](https://en.wikipedia.org/wiki/Intelligent_decision_support_system) — Artificial intelligence
+- [Knowledge compilation](https://en.wikipedia.org/wiki/Knowledge_compilation) — Artificial intelligence
+- [Intelligent word recognition](https://en.wikipedia.org/wiki/Intelligent_word_recognition) — Artificial intelligence
+- [Knowledge-based configuration](https://en.wikipedia.org/wiki/Knowledge-based_configuration) — Artificial intelligence
+- [KAoS](https://en.wikipedia.org/wiki/KAoS) — Artificial intelligence
+- [Knowledge-based recommender system](https://en.wikipedia.org/wiki/Knowledge-based_recommender_system) — Artificial intelligence
+- [Intrinsic motivation (artificial intelligence)](https://en.wikipedia.org/wiki/Intrinsic_motivation_(artificial_intelligence)) — Artificial intelligence
+- [Is This What We Want?](https://en.wikipedia.org/wiki/Is_This_What_We_Want%3F) — Artificial intelligence
+- [Knowledge cutoff](https://en.wikipedia.org/wiki/Knowledge_cutoff) — Artificial intelligence
+- [Knowledge-based system](https://en.wikipedia.org/wiki/Knowledge-based_system) — Artificial intelligence
+- [Language/action perspective](https://en.wikipedia.org/wiki/Language/action_perspective) — Artificial intelligence
+- [List of programming languages for artificial intelligence](https://en.wikipedia.org/wiki/List_of_programming_languages_for_artificial_intelligence) — Artificial intelligence
+- [Lethal autonomous weapon](https://en.wikipedia.org/wiki/Lethal_autonomous_weapon) — Artificial intelligence
+- [Lifelong Planning A*](https://en.wikipedia.org/wiki/Lifelong_Planning_A*) — Artificial intelligence
+- [LLM-as-a-Judge](https://en.wikipedia.org/wiki/LLM-as-a-Judge) — Artificial intelligence
+- [Lists of open-source artificial intelligence software](https://en.wikipedia.org/wiki/Lists_of_open-source_artificial_intelligence_software) — Artificial intelligence
+- [Last mile (artificial intelligence)](https://en.wikipedia.org/wiki/Last_mile_(artificial_intelligence)) — Artificial intelligence
+- [Liar's dividend](https://en.wikipedia.org/wiki/Liar%27s_dividend) — Artificial intelligence
+- [List of artificial intelligence algorithms](https://en.wikipedia.org/wiki/List_of_artificial_intelligence_algorithms) — Artificial intelligence
+- [Limited Memory AI](https://en.wikipedia.org/wiki/Limited_Memory_AI) — Artificial intelligence
+- [List of proprietary artificial intelligence software](https://en.wikipedia.org/wiki/List_of_proprietary_artificial_intelligence_software) — Artificial intelligence
+- [Mindpixel](https://en.wikipedia.org/wiki/Mindpixel) — Artificial intelligence
+- [Means–ends analysis](https://en.wikipedia.org/wiki/Means%E2%80%93ends_analysis) — Artificial intelligence
+- [Machine perception](https://en.wikipedia.org/wiki/Machine_perception) — Artificial intelligence
+- [Medical School Admissions: Report of a formal investigation into St. George's Hospital Medical School (1988)](https://en.wikipedia.org/wiki/Medical_School_Admissions:_Report_of_a_formal_investigation_into_St._George%27s_Hospital_Medical_School_(1988)) — Artificial intelligence
+- [Military applications of artificial intelligence](https://en.wikipedia.org/wiki/Military_applications_of_artificial_intelligence) — Artificial intelligence
+- [MindsHub](https://en.wikipedia.org/wiki/MindsHub) — Artificial intelligence
+- [Model collapse](https://en.wikipedia.org/wiki/Model_collapse) — Artificial intelligence
+- [Mode collapse](https://en.wikipedia.org/wiki/Mode_collapse) — Artificial intelligence
+- [Mechanistic interpretability](https://en.wikipedia.org/wiki/Mechanistic_interpretability) — Artificial intelligence
+- [MediSafe controversy](https://en.wikipedia.org/wiki/MediSafe_controversy) — Artificial intelligence
+- [MAUVE (metric)](https://en.wikipedia.org/wiki/MAUVE_(metric)) — Artificial intelligence
+- [Mathematics and artificial intelligence](https://en.wikipedia.org/wiki/Mathematics_and_artificial_intelligence) — Artificial intelligence
+- [Multi-agent system](https://en.wikipedia.org/wiki/Multi-agent_system) — Artificial intelligence
+- [Nolot](https://en.wikipedia.org/wiki/Nolot) — Artificial intelligence
+- [Neural computation](https://en.wikipedia.org/wiki/Neural_computation) — Artificial intelligence
+- [Neurorobotics](https://en.wikipedia.org/wiki/Neurorobotics) — Artificial intelligence
+- [Neurocomputing (journal)](https://en.wikipedia.org/wiki/Neurocomputing_(journal)) — Artificial intelligence
+- [Neuro-symbolic AI](https://en.wikipedia.org/wiki/Neuro-symbolic_AI) — Artificial intelligence
+- [Neural scaling law](https://en.wikipedia.org/wiki/Neural_scaling_law) — Artificial intelligence
+- [Never Gonna Stop (Rick Astley song)](https://en.wikipedia.org/wiki/Never_Gonna_Stop_(Rick_Astley_song)) — Artificial intelligence
+- [NASA AI Assisted-Air Quality Monitoring Project](https://en.wikipedia.org/wiki/NASA_AI_Assisted-Air_Quality_Monitoring_Project) — Artificial intelligence
+- [Muse (language model)](https://en.wikipedia.org/wiki/Muse_(language_model)) — Artificial intelligence
+- [Neuralese](https://en.wikipedia.org/wiki/Neuralese) — Artificial intelligence
+- [Pattern theory](https://en.wikipedia.org/wiki/Pattern_theory) — Artificial intelligence
+- [Nouvelle AI](https://en.wikipedia.org/wiki/Nouvelle_AI) — Artificial intelligence
+- [Percept (artificial intelligence)](https://en.wikipedia.org/wiki/Percept_(artificial_intelligence)) — Artificial intelligence
+- [Non-human](https://en.wikipedia.org/wiki/Non-human) — Artificial intelligence
+- [Pedagogical agent](https://en.wikipedia.org/wiki/Pedagogical_agent) — Artificial intelligence
+- [Operation Serenata de Amor](https://en.wikipedia.org/wiki/Operation_Serenata_de_Amor) — Artificial intelligence
+- [Open-source artificial intelligence](https://en.wikipedia.org/wiki/Open-source_artificial_intelligence) — Artificial intelligence
+- [Organoid intelligence](https://en.wikipedia.org/wiki/Organoid_intelligence) — Artificial intelligence
+- [Owain Evans](https://en.wikipedia.org/wiki/Owain_Evans) — Artificial intelligence
+- [Outline of deep learning](https://en.wikipedia.org/wiki/Outline_of_deep_learning) — Artificial intelligence
+- [Parallel Web Systems](https://en.wikipedia.org/wiki/Parallel_Web_Systems) — Artificial intelligence
+- [Open weights](https://en.wikipedia.org/wiki/Open_weights) — Artificial intelligence
+- [POP-11](https://en.wikipedia.org/wiki/POP-11) — Artificial intelligence
+- [Principle of rationality](https://en.wikipedia.org/wiki/Principle_of_rationality) — Artificial intelligence
+- [Problem solving](https://en.wikipedia.org/wiki/Problem_solving) — Artificial intelligence
+- [Personoid](https://en.wikipedia.org/wiki/Personoid) — Artificial intelligence
+- [Progress in artificial intelligence](https://en.wikipedia.org/wiki/Progress_in_artificial_intelligence) — Artificial intelligence
+- [Psychology of reasoning](https://en.wikipedia.org/wiki/Psychology_of_reasoning) — Artificial intelligence
+- [Qloo](https://en.wikipedia.org/wiki/Qloo) — Artificial intelligence
+- [Personality computing](https://en.wikipedia.org/wiki/Personality_computing) — Artificial intelligence
+- [Quantum artificial life](https://en.wikipedia.org/wiki/Quantum_artificial_life) — Artificial intelligence
+- [Perusall](https://en.wikipedia.org/wiki/Perusall) — Artificial intelligence
+- [Reasoning model](https://en.wikipedia.org/wiki/Reasoning_model) — Artificial intelligence
+- [Positional encoding](https://en.wikipedia.org/wiki/Positional_encoding) — Artificial intelligence
+- [Self-management (computer science)](https://en.wikipedia.org/wiki/Self-management_(computer_science)) — Artificial intelligence
+- [Recursive self-improvement](https://en.wikipedia.org/wiki/Recursive_self-improvement) — Artificial intelligence
+- [Situated](https://en.wikipedia.org/wiki/Situated) — Artificial intelligence
+- [Situated approach (artificial intelligence)](https://en.wikipedia.org/wiki/Situated_approach_(artificial_intelligence)) — Artificial intelligence
+- [Robotic process automation](https://en.wikipedia.org/wiki/Robotic_process_automation) — Artificial intelligence
+- [Schema-agnostic databases](https://en.wikipedia.org/wiki/Schema-agnostic_databases) — Artificial intelligence
+- [Resisting AI](https://en.wikipedia.org/wiki/Resisting_AI) — Artificial intelligence
+- [Slopaganda](https://en.wikipedia.org/wiki/Slopaganda) — Artificial intelligence
+- [Representation collapse](https://en.wikipedia.org/wiki/Representation_collapse) — Artificial intelligence
+- [Self-healing test automation](https://en.wikipedia.org/wiki/Self-healing_test_automation) — Artificial intelligence
+- [Royal Commission into Artificial Intelligence](https://en.wikipedia.org/wiki/Royal_Commission_into_Artificial_Intelligence) — Artificial intelligence
+- [Software agent](https://en.wikipedia.org/wiki/Software_agent) — Artificial intelligence
+- [Spreading activation](https://en.wikipedia.org/wiki/Spreading_activation) — Artificial intelligence
+- [Smart object](https://en.wikipedia.org/wiki/Smart_object) — Artificial intelligence
+- [SUPS](https://en.wikipedia.org/wiki/SUPS) — Artificial intelligence
+- [Supermind AI](https://en.wikipedia.org/wiki/Supermind_AI) — Artificial intelligence
+- [Sparkles emoji](https://en.wikipedia.org/wiki/Sparkles_emoji) — Artificial intelligence
+- [Superintelligence ban](https://en.wikipedia.org/wiki/Superintelligence_ban) — Artificial intelligence
+- [STIT logic](https://en.wikipedia.org/wiki/STIT_logic) — Artificial intelligence
+- [Space-based data center](https://en.wikipedia.org/wiki/Space-based_data_center) — Artificial intelligence
+- [Something Big Is Happening](https://en.wikipedia.org/wiki/Something_Big_Is_Happening) — Artificial intelligence
+- [Smart speaker industry in South Korea](https://en.wikipedia.org/wiki/Smart_speaker_industry_in_South_Korea) — Artificial intelligence
+- [Spatial intelligence (artificial intelligence)](https://en.wikipedia.org/wiki/Spatial_intelligence_(artificial_intelligence)) — Artificial intelligence
+- [Symbolic artificial intelligence](https://en.wikipedia.org/wiki/Symbolic_artificial_intelligence) — Artificial intelligence
+- [Symbol level](https://en.wikipedia.org/wiki/Symbol_level) — Artificial intelligence
+- [Toy problem](https://en.wikipedia.org/wiki/Toy_problem) — Artificial intelligence
+- [Virtual intelligence](https://en.wikipedia.org/wiki/Virtual_intelligence) — Artificial intelligence
+- [Syman](https://en.wikipedia.org/wiki/Syman) — Artificial intelligence
+- [Video Super Resolution](https://en.wikipedia.org/wiki/Video_Super_Resolution) — Artificial intelligence
+- [Universal psychometrics](https://en.wikipedia.org/wiki/Universal_psychometrics) — Artificial intelligence
+- [TensorFlow Hub](https://en.wikipedia.org/wiki/TensorFlow_Hub) — Artificial intelligence
+- [United States Tech Force](https://en.wikipedia.org/wiki/United_States_Tech_Force) — Artificial intelligence
+- [Alexander Y. Tetelbaum](https://en.wikipedia.org/wiki/Alexander_Y._Tetelbaum) — Artificial intelligence
+- [Sycophancy (artificial intelligence)](https://en.wikipedia.org/wiki/Sycophancy_(artificial_intelligence)) — Artificial intelligence
+- [Weak artificial intelligence](https://en.wikipedia.org/wiki/Weak_artificial_intelligence) — Artificial intelligence
+- [Wetware computer](https://en.wikipedia.org/wiki/Wetware_computer) — Artificial intelligence
+- [Web intelligence](https://en.wikipedia.org/wiki/Web_intelligence) — Artificial intelligence
+- [Wetware (brain)](https://en.wikipedia.org/wiki/Wetware_(brain)) — Artificial intelligence
+- [Winner-take-all in action selection](https://en.wikipedia.org/wiki/Winner-take-all_in_action_selection) — Artificial intelligence
+- [Wumpus world](https://en.wikipedia.org/wiki/Wumpus_world) — Artificial intelligence
+- [Way of the Future](https://en.wikipedia.org/wiki/Way_of_the_Future) — Artificial intelligence
+- [Zero-shot learning](https://en.wikipedia.org/wiki/Zero-shot_learning) — Artificial intelligence
+- [Workplace impact of artificial intelligence](https://en.wikipedia.org/wiki/Workplace_impact_of_artificial_intelligence) — Artificial intelligence
+- [Wadhwani Institute for Artificial Intelligence](https://en.wikipedia.org/wiki/Wadhwani_Institute_for_Artificial_Intelligence) — Artificial intelligence
+- [AI warfare](https://en.wikipedia.org/wiki/AI_warfare) — Artificial intelligence
+- [World model (artificial intelligence)](https://en.wikipedia.org/wiki/World_model_(artificial_intelligence)) — Artificial intelligence
+- [Zeuthen strategy](https://en.wikipedia.org/wiki/Zeuthen_strategy) — Artificial intelligence
+- [Medicine](https://en.wikipedia.org/wiki/Medicine) — Medicine
+- [Outline of medicine](https://en.wikipedia.org/wiki/Outline_of_medicine) — Medicine
+- [Clinical handover](https://en.wikipedia.org/wiki/Clinical_handover) — Medicine
+- [Terminology of alternative medicine](https://en.wikipedia.org/wiki/Terminology_of_alternative_medicine) — Medicine
+- [Breastmilk medicine](https://en.wikipedia.org/wiki/Breastmilk_medicine) — Medicine
+- [Diabetes self-management](https://en.wikipedia.org/wiki/Diabetes_self-management) — Medicine
+- [Anti-asthmatic agent](https://en.wikipedia.org/wiki/Anti-asthmatic_agent) — Medicine
+- [Confocal endoscopy](https://en.wikipedia.org/wiki/Confocal_endoscopy) — Medicine
+- [505(b)(2) regulatory pathway](https://en.wikipedia.org/wiki/505(b)(2)_regulatory_pathway) — Medicine
+- [Accelerated Resolution Therapy](https://en.wikipedia.org/wiki/Accelerated_Resolution_Therapy) — Medicine
+- [Humorism](https://en.wikipedia.org/wiki/Humorism) — Medicine
+- [Isotropic bands](https://en.wikipedia.org/wiki/Isotropic_bands) — Medicine
+- [Dorsal pancreatic agenesis](https://en.wikipedia.org/wiki/Dorsal_pancreatic_agenesis) — Medicine
+- [Intersex healthcare](https://en.wikipedia.org/wiki/Intersex_healthcare) — Medicine
+- [Drone-Enhanced Emergency Medical Services](https://en.wikipedia.org/wiki/Drone-Enhanced_Emergency_Medical_Services) — Medicine
+- [Electronic health record (Germany)](https://en.wikipedia.org/wiki/Electronic_health_record_(Germany)) — Medicine
+- [Follicular drug delivery](https://en.wikipedia.org/wiki/Follicular_drug_delivery) — Medicine
+- [KDM5C-related neurodevelopmental disorder](https://en.wikipedia.org/wiki/KDM5C-related_neurodevelopmental_disorder) — Medicine
+- [Hidaklon](https://en.wikipedia.org/wiki/Hidaklon) — Medicine
+- [Global Pertussis Initiative](https://en.wikipedia.org/wiki/Global_Pertussis_Initiative) — Medicine
+- [Annet Kirabo](https://en.wikipedia.org/wiki/Annet_Kirabo) — Medicine
+- [Good Shepherd Rehabilitation](https://en.wikipedia.org/wiki/Good_Shepherd_Rehabilitation) — Medicine
+- [Medical oddity](https://en.wikipedia.org/wiki/Medical_oddity) — Medicine
+- [Medical education](https://en.wikipedia.org/wiki/Medical_education) — Education
+- [Maibaron](https://en.wikipedia.org/wiki/Maibaron) — Medicine
+- [LAMA2 related congenital muscular dystrophy](https://en.wikipedia.org/wiki/LAMA2_related_congenital_muscular_dystrophy) — Medicine
+- [LY-2365109](https://en.wikipedia.org/wiki/LY-2365109) — Medicine
+- [Musicians' Medicine](https://en.wikipedia.org/wiki/Musicians%27_Medicine) — Medicine
+- [LINKED syndrome](https://en.wikipedia.org/wiki/LINKED_syndrome) — Medicine
+- [Most Favored Nation Drug Pricing](https://en.wikipedia.org/wiki/Most_Favored_Nation_Drug_Pricing) — Medicine
+- [NAKO Health Study](https://en.wikipedia.org/wiki/NAKO_Health_Study) — Medicine
+- [Landarzt](https://en.wikipedia.org/wiki/Landarzt) — Medicine
+- [Occlusive vasculopathy](https://en.wikipedia.org/wiki/Occlusive_vasculopathy) — Medicine
+- [Pyridostigmine](https://en.wikipedia.org/wiki/Pyridostigmine) — Medicine
+- [Pediatric endocrinology](https://en.wikipedia.org/wiki/Pediatric_endocrinology) — Medicine
+- [Physical therapy for stroke rehabilitation](https://en.wikipedia.org/wiki/Physical_therapy_for_stroke_rehabilitation) — Medicine
+- [POCUS](https://en.wikipedia.org/wiki/POCUS) — Medicine
+- [Urinary anti-infective agent](https://en.wikipedia.org/wiki/Urinary_anti-infective_agent) — Medicine
+- [RNU4-2 syndrome](https://en.wikipedia.org/wiki/RNU4-2_syndrome) — Medicine
+- [Vestibular paroxysmia](https://en.wikipedia.org/wiki/Vestibular_paroxysmia) — Medicine
+- [Synthetic cannabinoid use disorder](https://en.wikipedia.org/wiki/Synthetic_cannabinoid_use_disorder) — Medicine
+- [RNU2-2 syndrome](https://en.wikipedia.org/wiki/RNU2-2_syndrome) — Medicine
+- [Spondyloepimetaphyseal dysplasia, Guo–Campeau type](https://en.wikipedia.org/wiki/Spondyloepimetaphyseal_dysplasia,_Guo%E2%80%93Campeau_type) — Medicine
+- [Economics](https://en.wikipedia.org/wiki/Economics) — Economics
+- [Outline of economics](https://en.wikipedia.org/wiki/Outline_of_economics) — Economics
+- [Astronomer](https://en.wikipedia.org/wiki/Astronomer) — Astronomy
+- [Astronomy](https://en.wikipedia.org/wiki/Astronomy) — Astronomy
+- [Outline of astronomy](https://en.wikipedia.org/wiki/Outline_of_astronomy) — Astronomy
+- [Glossary of astronomy](https://en.wikipedia.org/wiki/Glossary_of_astronomy) — Astronomy
+- [Dust astronomy](https://en.wikipedia.org/wiki/Dust_astronomy) — Astronomy
+- [96P sungrazer family](https://en.wikipedia.org/wiki/96P_sungrazer_family) — Astronomy
+- [Astrotourism](https://en.wikipedia.org/wiki/Astrotourism) — Astronomy
+- [Alaknanda Galaxy](https://en.wikipedia.org/wiki/Alaknanda_Galaxy) — Astronomy
+- [CDG-2](https://en.wikipedia.org/wiki/CDG-2) — Astronomy
+- [Andean dark constellations](https://en.wikipedia.org/wiki/Andean_dark_constellations) — Astronomy
+- [Geodesy](https://en.wikipedia.org/wiki/Geodesy) — Astronomy
+- [First point of Aries](https://en.wikipedia.org/wiki/First_point_of_Aries) — Astronomy
+- [Half-month](https://en.wikipedia.org/wiki/Half-month) — Astronomy
+- [Elephant trunk (astronomy)](https://en.wikipedia.org/wiki/Elephant_trunk_(astronomy)) — Astronomy
+- [IAU (1976) System of Astronomical Constants](https://en.wikipedia.org/wiki/IAU_(1976)_System_of_Astronomical_Constants) — Astronomy
+- [Instrumental magnitude](https://en.wikipedia.org/wiki/Instrumental_magnitude) — Astronomy
+- [Huihui Lifa](https://en.wikipedia.org/wiki/Huihui_Lifa) — Astronomy
+- [Exoplanet Explorers](https://en.wikipedia.org/wiki/Exoplanet_Explorers) — Astronomy
+- [Exometeorology](https://en.wikipedia.org/wiki/Exometeorology) — Astronomy
+- [Harvard Plate Stacks](https://en.wikipedia.org/wiki/Harvard_Plate_Stacks) — Astronomy
+- [List of galaxies by surface brightness](https://en.wikipedia.org/wiki/List_of_galaxies_by_surface_brightness) — Astronomy
+- [JaFu 1](https://en.wikipedia.org/wiki/JaFu_1) — Astronomy
+- [Obliquity of the ecliptic](https://en.wikipedia.org/wiki/Obliquity_of_the_ecliptic) — Astronomy
+- [Pale Blue Dot](https://en.wikipedia.org/wiki/Pale_Blue_Dot) — Astronomy
+- [Jack B. Newton](https://en.wikipedia.org/wiki/Jack_B._Newton) — Astronomy
+- [Palimpsest (planetary astronomy)](https://en.wikipedia.org/wiki/Palimpsest_(planetary_astronomy)) — Astronomy
+- [Multi-messenger astronomy](https://en.wikipedia.org/wiki/Multi-messenger_astronomy) — Astronomy
+- [Planet Patrol (astronomy)](https://en.wikipedia.org/wiki/Planet_Patrol_(astronomy)) — Astronomy
+- [Planetary coordinate system](https://en.wikipedia.org/wiki/Planetary_coordinate_system) — Astronomy
+- [List of Indian astronomical treatises](https://en.wikipedia.org/wiki/List_of_Indian_astronomical_treatises) — Astronomy
+- [Monochrome astrophotography techniques](https://en.wikipedia.org/wiki/Monochrome_astrophotography_techniques) — Astronomy
+- [Meitei astronomy](https://en.wikipedia.org/wiki/Meitei_astronomy) — Astronomy
+- [NGC 1875](https://en.wikipedia.org/wiki/NGC_1875) — Astronomy
+- [Solar longitude](https://en.wikipedia.org/wiki/Solar_longitude) — Astronomy
+- [SAGES Legacy Unifying Globulars and GalaxieS Survey](https://en.wikipedia.org/wiki/SAGES_Legacy_Unifying_Globulars_and_GalaxieS_Survey) — Astronomy
+- [Radio Galaxy Zoo](https://en.wikipedia.org/wiki/Radio_Galaxy_Zoo) — Astronomy
+- [Pranav Sharma](https://en.wikipedia.org/wiki/Pranav_Sharma) — Astronomy
+- [Regius Professor of Astronomy (Edinburgh)](https://en.wikipedia.org/wiki/Regius_Professor_of_Astronomy_(Edinburgh)) — Astronomy
+- [Pycnonuclear fusion](https://en.wikipedia.org/wiki/Pycnonuclear_fusion) — Astronomy
+- [SigMF](https://en.wikipedia.org/wiki/SigMF) — Astronomy
+- [Sociedad Interamericana de Astronomía en la Cultura](https://en.wikipedia.org/wiki/Sociedad_Interamericana_de_Astronom%C3%ADa_en_la_Cultura) — Astronomy
+- [Santos-Dumont (moonlet)](https://en.wikipedia.org/wiki/Santos-Dumont_(moonlet)) — Astronomy
+- [Spiral arm](https://en.wikipedia.org/wiki/Spiral_arm) — Astronomy
+- [Synodic day](https://en.wikipedia.org/wiki/Synodic_day) — Astronomy
+- [Songline](https://en.wikipedia.org/wiki/Songline) — Astronomy
+- [Supergalactic plane](https://en.wikipedia.org/wiki/Supergalactic_plane) — Astronomy
+- [Stellar archaeology](https://en.wikipedia.org/wiki/Stellar_archaeology) — Astronomy
+- [Tidal downsizing](https://en.wikipedia.org/wiki/Tidal_downsizing) — Astronomy
+- [Solar radio emission](https://en.wikipedia.org/wiki/Solar_radio_emission) — Astronomy
+- [Yajnavalkya 95 Years Cycle](https://en.wikipedia.org/wiki/Yajnavalkya_95_Years_Cycle) — Astronomy
+- [Stellar flyby](https://en.wikipedia.org/wiki/Stellar_flyby) — Astronomy
+- [Engineering](https://en.wikipedia.org/wiki/Engineering) — Engineering
+- [Outline of engineering](https://en.wikipedia.org/wiki/Outline_of_engineering) — Engineering
+- [Aerospike engine](https://en.wikipedia.org/wiki/Aerospike_engine) — Engineering
+- [Bond graph](https://en.wikipedia.org/wiki/Bond_graph) — Engineering
+- [Asset management](https://en.wikipedia.org/wiki/Asset_management) — Engineering
+- [Glossary of engineering: A–L](https://en.wikipedia.org/wiki/Glossary_of_engineering:_A%E2%80%93L) — Engineering
+- [Energy and environmental engineering](https://en.wikipedia.org/wiki/Energy_and_environmental_engineering) — Engineering
+- [Design for inspection](https://en.wikipedia.org/wiki/Design_for_inspection) — Engineering
+- [Bug (engineering)](https://en.wikipedia.org/wiki/Bug_(engineering)) — Engineering
+- [Generalized renewal process](https://en.wikipedia.org/wiki/Generalized_renewal_process) — Engineering
+- [Glossary of engineering: M–Z](https://en.wikipedia.org/wiki/Glossary_of_engineering:_M%E2%80%93Z) — Engineering
+- [Molecular engineering](https://en.wikipedia.org/wiki/Molecular_engineering) — Engineering
+- [Industrial engineering](https://en.wikipedia.org/wiki/Industrial_engineering) — Engineering
+- [Integrity engineering](https://en.wikipedia.org/wiki/Integrity_engineering) — Engineering
+- [Multi-disciplinary engineering](https://en.wikipedia.org/wiki/Multi-disciplinary_engineering) — Engineering
+- [Ergonomics](https://en.wikipedia.org/wiki/Ergonomics) — Engineering
+- [History of mechanical engineering](https://en.wikipedia.org/wiki/History_of_mechanical_engineering) — Engineering
+- [Glossary of microelectronics manufacturing terms](https://en.wikipedia.org/wiki/Glossary_of_microelectronics_manufacturing_terms) — Engineering
+- [Marine construction](https://en.wikipedia.org/wiki/Marine_construction) — Engineering
+- [Northern Technical College](https://en.wikipedia.org/wiki/Northern_Technical_College) — Engineering
+- [Museum of Engines and Mechanisms](https://en.wikipedia.org/wiki/Museum_of_Engines_and_Mechanisms) — Engineering
+- [Lists of engineering software](https://en.wikipedia.org/wiki/Lists_of_engineering_software) — Engineering
+- [Nuclear engineering](https://en.wikipedia.org/wiki/Nuclear_engineering) — Engineering
+- [Petroleum engineering](https://en.wikipedia.org/wiki/Petroleum_engineering) — Engineering
+- [Process engineering](https://en.wikipedia.org/wiki/Process_engineering) — Engineering
+- [Operability](https://en.wikipedia.org/wiki/Operability) — Engineering
+- [Lists of problems](https://en.wikipedia.org/wiki/Lists_of_problems) — Engineering
+- [Pharmaceutical engineering](https://en.wikipedia.org/wiki/Pharmaceutical_engineering) — Engineering
+- [PDF/E](https://en.wikipedia.org/wiki/PDF/E) — Engineering
+- [SLR Consulting](https://en.wikipedia.org/wiki/SLR_Consulting) — Engineering
+- [Overprovisioning](https://en.wikipedia.org/wiki/Overprovisioning) — Engineering
+- [Safer end of engineering life](https://en.wikipedia.org/wiki/Safer_end_of_engineering_life) — Engineering
+- [Robotics engineering](https://en.wikipedia.org/wiki/Robotics_engineering) — Engineering
+- [Stepped profile](https://en.wikipedia.org/wiki/Stepped_profile) — Engineering
+- [Superconducting nanowire single-photon detector](https://en.wikipedia.org/wiki/Superconducting_nanowire_single-photon_detector) — Engineering
+- [UNESCO World Engineering Day for Sustainable Development](https://en.wikipedia.org/wiki/UNESCO_World_Engineering_Day_for_Sustainable_Development) — Engineering
+- [Third medium contact method](https://en.wikipedia.org/wiki/Third_medium_contact_method) — Engineering
+- [The Clark Collection of Mechanical Movements](https://en.wikipedia.org/wiki/The_Clark_Collection_of_Mechanical_Movements) — Engineering
+- [Differential association](https://en.wikipedia.org/wiki/Differential_association) — Philosophy
+- [Outline of philosophy](https://en.wikipedia.org/wiki/Outline_of_philosophy) — Philosophy
+- [Philosophy](https://en.wikipedia.org/wiki/Philosophy) — Philosophy
+- [Sociology of philosophy](https://en.wikipedia.org/wiki/Sociology_of_philosophy) — Philosophy
+- [Meitei philosophy](https://en.wikipedia.org/wiki/Meitei_philosophy) — Philosophy
+- [Kanglei philosophy](https://en.wikipedia.org/wiki/Kanglei_philosophy) — Philosophy
+- [Deaf philosophy](https://en.wikipedia.org/wiki/Deaf_philosophy) — Philosophy
+- [Synthetic thinking](https://en.wikipedia.org/wiki/Synthetic_thinking) — Philosophy
+- [De ente et essentia](https://en.wikipedia.org/wiki/De_ente_et_essentia) — Philosophy
+- [Proper time (philosophy)](https://en.wikipedia.org/wiki/Proper_time_(philosophy)) — Philosophy
+- [World War II](https://en.wikipedia.org/wiki/World_War_II) — World War II
+- [Axis powers](https://en.wikipedia.org/wiki/Axis_powers) — World War II
+- [Outline of World War II](https://en.wikipedia.org/wiki/Outline_of_World_War_II) — World War II
+- [James Goodwin Hall](https://en.wikipedia.org/wiki/James_Goodwin_Hall) — World War II
+- [1945 Resko Przymorskie Dornier Do 24 crash](https://en.wikipedia.org/wiki/1945_Resko_Przymorskie_Dornier_Do_24_crash) — World War II
+- [Attack on the battleship Tirpitz by submarine K-21](https://en.wikipedia.org/wiki/Attack_on_the_battleship_Tirpitz_by_submarine_K-21) — World War II
+- [Battle of Jaktorów](https://en.wikipedia.org/wiki/Battle_of_Jaktor%C3%B3w) — World War II
+- [Battle of Hucisko](https://en.wikipedia.org/wiki/Battle_of_Hucisko) — World War II
+- [Yulii Garbuzov](https://en.wikipedia.org/wiki/Yulii_Garbuzov) — World War II
+- [Chetnik attack on the Užice Republic](https://en.wikipedia.org/wiki/Chetnik_attack_on_the_U%C5%BEice_Republic) — World War II
+- [Anti-Partisan action in Srem (1944)](https://en.wikipedia.org/wiki/Anti-Partisan_action_in_Srem_(1944)) — World War II
+- [Freemasonry during World War II](https://en.wikipedia.org/wiki/Freemasonry_during_World_War_II) — World War II
+- [USCGC Northland (WPG-49)](https://en.wikipedia.org/wiki/USCGC_Northland_(WPG-49)) — World War II
+- [ORP S-3](https://en.wikipedia.org/wiki/ORP_S-3) — World War II
+- [Template:Signatories of the Sarajevo Resolution](https://en.wikipedia.org/wiki/Template:Signatories_of_the_Sarajevo_Resolution) — World War II
+- [John Charles Francis Holland](https://en.wikipedia.org/wiki/John_Charles_Francis_Holland) — World War II
+- [Operation Winterende](https://en.wikipedia.org/wiki/Operation_Winterende) — World War II
+- [Operation Hackfleisch](https://en.wikipedia.org/wiki/Operation_Hackfleisch) — World War II
+- [India](https://en.wikipedia.org/wiki/India) — India
+- [Outline of India](https://en.wikipedia.org/wiki/Outline_of_India) — India
+- [Outline of literature](https://en.wikipedia.org/wiki/Outline_of_literature) — Literature
+- [Allusion](https://en.wikipedia.org/wiki/Allusion) — Literature
+- [Film adaptation](https://en.wikipedia.org/wiki/Film_adaptation) — Literature
+- [Didactic literature](https://en.wikipedia.org/wiki/Didactic_literature) — Literature
+- [Comedy of menace](https://en.wikipedia.org/wiki/Comedy_of_menace) — Literature
+- [Futurism (literature)](https://en.wikipedia.org/wiki/Futurism_(literature)) — Literature
+- [Literature](https://en.wikipedia.org/wiki/Literature) — Literature
+- [Domestic realism](https://en.wikipedia.org/wiki/Domestic_realism) — Literature
+- [Indie literature](https://en.wikipedia.org/wiki/Indie_literature) — Literature
+- [Interlingue literature](https://en.wikipedia.org/wiki/Interlingue_literature) — Literature
+- [Anticipatory plagiarism](https://en.wikipedia.org/wiki/Anticipatory_plagiarism) — Literature
+- [Intelligence literature](https://en.wikipedia.org/wiki/Intelligence_literature) — Literature
+- [Western canon](https://en.wikipedia.org/wiki/Western_canon) — Literature
+- [Stylistics](https://en.wikipedia.org/wiki/Stylistics) — Literature
+- [Literary language](https://en.wikipedia.org/wiki/Literary_language) — Literature
+- [Outdoor literature](https://en.wikipedia.org/wiki/Outdoor_literature) — Literature
+- [Poetics](https://en.wikipedia.org/wiki/Poetics) — Literature
+- [Net-poetry](https://en.wikipedia.org/wiki/Net-poetry) — Literature
+- [Sociology of literature](https://en.wikipedia.org/wiki/Sociology_of_literature) — Literature
+- [Popular history](https://en.wikipedia.org/wiki/Popular_history) — Literature
+- [Liberature](https://en.wikipedia.org/wiki/Liberature) — Literature
+- [List of people who achieved posthumous recognition](https://en.wikipedia.org/wiki/List_of_people_who_achieved_posthumous_recognition) — Literature
+- [Education](https://en.wikipedia.org/wiki/Education) — Education
+- [Boarding school](https://en.wikipedia.org/wiki/Boarding_school) — Education
+- [Dropping out](https://en.wikipedia.org/wiki/Dropping_out) — Education
+- [Design education](https://en.wikipedia.org/wiki/Design_education) — Education
+- [Educational consultant](https://en.wikipedia.org/wiki/Educational_consultant) — Education
+- [Achievement ideology](https://en.wikipedia.org/wiki/Achievement_ideology) — Education
+- [Grand-disciple](https://en.wikipedia.org/wiki/Grand-disciple) — Education
+- [Education of Generation Z](https://en.wikipedia.org/wiki/Education_of_Generation_Z) — Education
+- [Definitions of education](https://en.wikipedia.org/wiki/Definitions_of_education) — Education
+- [Campus climate](https://en.wikipedia.org/wiki/Campus_climate) — Education
+- [Antipedagogy](https://en.wikipedia.org/wiki/Antipedagogy) — Education
+- [Academic Influence](https://en.wikipedia.org/wiki/Academic_Influence) — Education
+- [Prison education](https://en.wikipedia.org/wiki/Prison_education) — Education
+- [Language barrier](https://en.wikipedia.org/wiki/Language_barrier) — Education
+- [Prospectus (university)](https://en.wikipedia.org/wiki/Prospectus_(university)) — Education
+- [Shima Shima Tora no Shimajirō](https://en.wikipedia.org/wiki/Shima_Shima_Tora_no_Shimajir%C5%8D) — Education
+- [Newcomer education](https://en.wikipedia.org/wiki/Newcomer_education) — Education
+- [Social–emotional learning](https://en.wikipedia.org/wiki/Social%E2%80%93emotional_learning) — Education
+- [Social work management](https://en.wikipedia.org/wiki/Social_work_management) — Education
+- [School inspection](https://en.wikipedia.org/wiki/School_inspection) — Education
+- [Performance of girls over boys in education](https://en.wikipedia.org/wiki/Performance_of_girls_over_boys_in_education) — Education
+- [Homeschool Hub (BJU)](https://en.wikipedia.org/wiki/Homeschool_Hub_(BJU)) — Education
+- [Tech hub](https://en.wikipedia.org/wiki/Tech_hub) — Technology
+- [Subordinate legislation in India](https://en.wikipedia.org/wiki/Subordinate_legislation_in_India) — India
+- [Artificial mind(artifact)](https://en.wikipedia.org/wiki/Artificial_mind(artifact)) — Artificial intelligence
+- [Hammer](https://en.wikipedia.org/wiki/Hammer) — Engineering
+- [Section V](https://en.wikipedia.org/wiki/Section_V) — World War II
+- [Avalon explosion](https://en.wikipedia.org/wiki/Avalon_explosion) — Biology
+- [Gene](https://en.wikipedia.org/wiki/Gene) — Biology
+- [Protein](https://en.wikipedia.org/wiki/Protein) — Biology

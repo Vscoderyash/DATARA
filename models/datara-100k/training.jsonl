@@ -1,0 +1,12 @@
+{"event":"validation","model":"datara-100k","step":1,"steps_requested":1000,"training_loss":32.9535,"validation_loss":32.6402}
+{"event":"validation","model":"datara-100k","step":100,"steps_requested":1000,"training_loss":12.7533,"validation_loss":12.7901}
+{"event":"validation","model":"datara-100k","step":200,"steps_requested":1000,"training_loss":8.9068,"validation_loss":8.9067}
+{"event":"validation","model":"datara-100k","step":300,"steps_requested":1000,"training_loss":7.2043,"validation_loss":7.1206}
+{"event":"validation","model":"datara-100k","step":400,"steps_requested":1000,"training_loss":6.2067,"validation_loss":6.3193}
+{"event":"validation","model":"datara-100k","step":500,"steps_requested":1000,"training_loss":5.8947,"validation_loss":5.8973}
+{"event":"validation","model":"datara-100k","step":600,"steps_requested":1000,"training_loss":5.6447,"validation_loss":5.6334}
+{"event":"validation","model":"datara-100k","step":700,"steps_requested":1000,"training_loss":5.3499,"validation_loss":5.4691}
+{"event":"validation","model":"datara-100k","step":800,"steps_requested":1000,"training_loss":5.257,"validation_loss":5.361}
+{"event":"validation","model":"datara-100k","step":900,"steps_requested":1000,"training_loss":5.2316,"validation_loss":5.2912}
+{"event":"validation","model":"datara-100k","step":1000,"steps_requested":1000,"training_loss":5.0974,"validation_loss":5.24}
+{"event":"complete","model":"datara-100k","parameter_count":101248,"best_step":1000,"best_validation_loss":5.239956}

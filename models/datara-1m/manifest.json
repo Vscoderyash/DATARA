@@ -1,0 +1,60 @@
+{
+  "id": "datara-1m",
+  "created_at": "2026-12-16T13:01:38.363445+00:00",
+  "status": "trained",
+  "parameter_count": 1000000,
+  "config": {
+    "name": "datara-1m",
+    "vocab_size": 4333,
+    "d_model": 96,
+    "n_layers": 5,
+    "n_heads": 6,
+    "max_seq_len": 256,
+    "task_bias": 64,
+    "target_parameters": 1000000
+  },
+  "training": {
+    "steps_requested": 1800,
+    "best_step": 1800,
+    "batch_size": 4,
+    "training_records": 696,
+    "validation_records": 78,
+    "training_answer_tokens": 69757,
+    "validation_answer_tokens": 7906,
+    "best_validation_loss": 6.502039,
+    "elapsed_seconds": 688.7,
+    "device": "cpu",
+    "seed": 1339
+  },
+  "dataset": {
+    "sha256": "f65208c5a203d64dfd7d25f14ec989d750e5a2ffcf02300c72dd52d7b81df5cc",
+    "records": 774,
+    "source_counts": {
+      "Wikipedia": 774
+    },
+    "category_counts": {
+      "Artificial intelligence": 270,
+      "Astronomy": 51,
+      "Biology": 28,
+      "Chemistry": 121,
+      "Computer science": 22,
+      "Economics": 2,
+      "Education": 23,
+      "Engineering": 39,
+      "Geography": 26,
+      "History": 14,
+      "India": 3,
+      "Literature": 22,
+      "Mathematics": 7,
+      "Medicine": 43,
+      "Philosophy": 10,
+      "Physics": 25,
+      "Science": 10,
+      "Technology": 39,
+      "World War II": 19
+    },
+    "records_with_source_url": 774,
+    "license_note": "The source directory retains page URLs and source names. Wikipedia text is CC BY-SA and should be attributed to the linked page."
+  },
+  "checkpoint_sha256": "6a69e47b4644f7dd9265e203400859b8081aeeaa7f8a4e94ffacc49c0f8a0d45"
+}

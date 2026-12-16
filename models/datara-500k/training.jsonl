@@ -1,0 +1,16 @@
+{"event":"validation","model":"datara-500k","step":1,"steps_requested":1400,"training_loss":53.7907,"validation_loss":52.9497}
+{"event":"validation","model":"datara-500k","step":100,"steps_requested":1400,"training_loss":16.2852,"validation_loss":16.0417}
+{"event":"validation","model":"datara-500k","step":200,"steps_requested":1400,"training_loss":12.1946,"validation_loss":11.7644}
+{"event":"validation","model":"datara-500k","step":300,"steps_requested":1400,"training_loss":9.0832,"validation_loss":9.5817}
+{"event":"validation","model":"datara-500k","step":400,"steps_requested":1400,"training_loss":8.7105,"validation_loss":8.435}
+{"event":"validation","model":"datara-500k","step":500,"steps_requested":1400,"training_loss":7.4943,"validation_loss":7.727}
+{"event":"validation","model":"datara-500k","step":600,"steps_requested":1400,"training_loss":7.4514,"validation_loss":7.2688}
+{"event":"validation","model":"datara-500k","step":700,"steps_requested":1400,"training_loss":7.0405,"validation_loss":6.9699}
+{"event":"validation","model":"datara-500k","step":800,"steps_requested":1400,"training_loss":6.7724,"validation_loss":6.7648}
+{"event":"validation","model":"datara-500k","step":900,"steps_requested":1400,"training_loss":6.3975,"validation_loss":6.6116}
+{"event":"validation","model":"datara-500k","step":1000,"steps_requested":1400,"training_loss":6.2904,"validation_loss":6.5155}
+{"event":"validation","model":"datara-500k","step":1100,"steps_requested":1400,"training_loss":6.3108,"validation_loss":6.4438}
+{"event":"validation","model":"datara-500k","step":1200,"steps_requested":1400,"training_loss":6.291,"validation_loss":6.3948}
+{"event":"validation","model":"datara-500k","step":1300,"steps_requested":1400,"training_loss":6.0578,"validation_loss":6.3536}
+{"event":"validation","model":"datara-500k","step":1400,"steps_requested":1400,"training_loss":6.2228,"validation_loss":6.3303}
+{"event":"complete","model":"datara-500k","parameter_count":500000,"best_step":1400,"best_validation_loss":6.330342}

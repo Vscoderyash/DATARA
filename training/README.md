@@ -39,16 +39,16 @@ The corpus endpoint requires a valid `DATARA_API_KEY` and enforces a shared one-
 
 Each completed model has a deployment folder:
 
-- `models/<model-id>/model.pt` — PyTorch state dict
+- `models/<model-id>/model.pt` or `model.pt.part-*` — PyTorch state dict, stored as small verified parts in deployments that limit individual upload size
 - `models/<model-id>/tokenizer.json` — matching BPE tokenizer
 - `models/<model-id>/manifest.json` — config, dataset provenance, measured metrics, and checkpoint digest
 - `models/manifest.json` — available model summary
 - `models/ATTRIBUTION.md` — page-level source links
 
-The raw corpus and intermediate dataset manifest are stored in ignored `training/artifacts/data/`. They are not published in Git. The compact model weights and tokenizer are included in the deployment so `/v1/models` lists only models the API can actually load.
+The raw corpus and intermediate dataset manifest are stored in ignored `training/artifacts/data/`. They are not published in Git. The compact model weights and tokenizer are included in the deployment so `/v1/models` lists only models the API can actually load. When a checkpoint is split into `model.pt.part-*` files, inference reassembles it in memory and verifies the manifest's SHA-256 digest before loading.
 
 ## API inference
 
-`api/knowledge.py` validates a DATARA key created by `POST /api/personal/register`, retrieves shared Brain records, and supplies that evidence to the selected DATARA model. Model-generated text and retrieval-only `datara-brain` responses are identified separately. The API supports OpenAI-compatible `GET /v1/models` and `POST /v1/chat/completions`, including server-sent-event streaming. Each model's context is limited to 256 tokens and the API accepts at most 128 generated tokens; the API key is limited to one chat request per second.
+`api/knowledge.py` validates a DATARA key created by `POST /api/personal/register`, retrieves shared Brain records, and supplies that evidence to the selected DATARA model. A repetition and evidence-overlap check replaces a weak model draft with readable source excerpts and marks the fallback in `datara.generation_fallback`. The API supports OpenAI-compatible `GET /v1/models` and `POST /v1/chat/completions`, including server-sent-event streaming. Each model's context is limited to 256 tokens and the API accepts at most 128 generated tokens; the API key is limited to one chat request per second.
 
 The legacy `training/model.py` 10M experiment is not deployed and is not advertised as a trained DATARA model.

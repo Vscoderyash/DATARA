@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode
@@ -25,6 +26,47 @@ WIKI_CATEGORIES = [
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
+
+
+_MODEL_STOP_WORDS = {
+    "about", "after", "again", "also", "because", "been", "being", "between", "both",
+    "could", "does", "from", "have", "into", "more", "most", "only", "other", "over",
+    "same", "should", "some", "such", "than", "that", "their", "them", "then", "there",
+    "these", "they", "this", "those", "through", "under", "until", "very", "what", "when",
+    "where", "which", "while", "with", "would", "your", "according", "datara", "brain",
+}
+
+
+def _model_draft_is_grounded(draft, evidence):
+    """Reject short, repetitive, or evidence-free output from these tiny models."""
+    words = re.findall(r"[a-z0-9']+", str(draft or "").casefold())
+    content = [word for word in words if len(word) > 3 and word not in _MODEL_STOP_WORDS]
+    unique = set(content)
+    if len(content) < 8 or len(unique) / max(1, len(content)) < 0.58:
+        return False
+    evidence_words = {
+        word for word in re.findall(r"[a-z0-9']+", str(evidence or "").casefold())
+        if len(word) > 3 and word not in _MODEL_STOP_WORDS
+    }
+    overlap = unique & evidence_words
+    if len(overlap) < max(2, min(4, round(len(unique) * 0.15))):
+        return False
+    trigrams = [tuple(words[index:index + 3]) for index in range(max(0, len(words) - 2))]
+    if trigrams and max(trigrams.count(item) for item in set(trigrams)) > 2:
+        return False
+    return True
+
+
+def _extractive_brain_answer(items):
+    """Return readable sourced excerpts when a compact model draft is not grounded."""
+    lines = []
+    for index, item in enumerate(items[:2], 1):
+        summary = str(item.get("summary", "")).strip()
+        sentences = re.split(r"(?<=[.!?])\s+", summary)
+        excerpt = " ".join(sentences[:2]).strip()[:320]
+        if excerpt:
+            lines.append(f"[{index}] {item.get('title', 'DATARA Brain record')}: {excerpt}")
+    return "DATARA found related Brain records. The compact model could not produce a grounded reply, so these source excerpts are provided instead:\n\n" + "\n\n".join(lines)
 
 def _conn(ns, seed_sources=False, ensure_schema=True):
     if not ns["turso_configured"]():
@@ -560,8 +602,10 @@ def attach_knowledge_routes(app, ns):
         for name in ("datara-100k", "datara-500k", "datara-1m"):
             manifest_file = model_root / name / "manifest.json"
             checkpoint_file = model_root / name / "model.pt"
+            checkpoint_parts = list((model_root / name).glob("model.pt.part-*"))
             tokenizer_file = model_root / name / "tokenizer.json"
-            if not (manifest_file.is_file() and checkpoint_file.is_file() and tokenizer_file.is_file()):
+            if not (manifest_file.is_file() and (checkpoint_file.is_file() or checkpoint_parts)
+                    and tokenizer_file.is_file()):
                 continue
             try:
                 manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -626,14 +670,14 @@ def attach_knowledge_routes(app, ns):
         sources = [{"index": i, "title": item.get("title", ""), "source": item.get("source", ""),
                     "url": item.get("url", ""), "category": item.get("category", "")}
                    for i, item in enumerate(selected, 1)]
+        model_parameters = None
+        model_requested = False
         if not selected:
             answer = "DATARA's Brain has no matching source records for this question yet. Try a topic from the current indexed dataset or collect more data."
-            generated = False
         elif body.model == "datara-brain":
             context = [f"[{i}] {item.get('title','')} — {item.get('summary','')}"
                        for i, item in enumerate(selected, 1)]
             answer = "DATARA Brain retrieved these source records:\n\n" + "\n\n".join(context)
-            generated = False
         else:
             evidence = "\n".join(
                 f"[{i}] {item.get('title','')}: {str(item.get('summary',''))[:220]}"
@@ -650,14 +694,21 @@ def attach_knowledge_routes(app, ns):
                 f"Brain evidence:\n{evidence}\nConversation:\n{history}\nAssistant:"
             )
             try:
-                from training.inference import generate_stream, load_model
-                load_model(body.model)
+                from training.inference import generate_text, load_model
+                model_parameters = load_model(body.model)[2].get("parameter_count")
             except FileNotFoundError as exc:
                 raise HTTPException(503, f"The {body.model} model is not deployed yet.") from exc
             except Exception as exc:
                 raise HTTPException(503, "DATARA could not load the selected trained model.") from exc
-            answer = None
-            generated = True
+            model_requested = True
+
+        def resolve_answer():
+            if not model_requested:
+                return answer, False, None
+            candidate = generate_text(body.model, prompt, body.max_tokens, body.temperature).strip()
+            if _model_draft_is_grounded(candidate, evidence):
+                return candidate, True, None
+            return _extractive_brain_answer(selected), False, "retrieval_excerpt"
 
         def append_sources(text):
             if not sources:
@@ -675,21 +726,13 @@ def attach_knowledge_routes(app, ns):
                     "created": now, "model": body.model,
                     "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}]},
                     separators=(",", ":")) + "\n\n"
-                if generated:
-                    pieces = generate_stream(body.model, prompt, body.max_tokens, body.temperature)
-                    for piece in pieces:
-                        if piece:
-                            chunk = {"id": completion_id, "object": "chat.completion.chunk", "created": now,
-                                     "model": body.model, "choices": [{"index": 0,
-                                     "delta": {"content": piece}, "finish_reason": None}]}
-                            yield "data: " + json.dumps(chunk, ensure_ascii=False, separators=(",", ":")) + "\n\n"
-                    final_text = append_sources("")
-                else:
-                    final_text = append_sources(answer)
-                if final_text:
+                resolved, _, _ = resolve_answer()
+                final_text = append_sources(resolved)
+                for start in range(0, len(final_text), 96):
+                    piece = final_text[start:start + 96]
                     chunk = {"id": completion_id, "object": "chat.completion.chunk", "created": now,
                              "model": body.model, "choices": [{"index": 0,
-                             "delta": {"content": final_text}, "finish_reason": None}]}
+                             "delta": {"content": piece}, "finish_reason": None}]}
                     yield "data: " + json.dumps(chunk, ensure_ascii=False, separators=(",", ":")) + "\n\n"
                 final = {"id":completion_id,"object":"chat.completion.chunk","created":now,
                   "model":body.model,"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
@@ -697,19 +740,11 @@ def attach_knowledge_routes(app, ns):
                 yield "data: [DONE]\n\n"
             return StreamingResponse(stream_chunks(), media_type="text/event-stream",
               headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
-        if generated:
-            from training.inference import generate_text
-            answer = generate_text(body.model, prompt, body.max_tokens, body.temperature).strip()
-            if not answer:
-                answer = "The DATARA Brain found related records, but this compact model did not produce a reliable answer. Review the linked evidence below."
+        answer, model_generated, generation_fallback = resolve_answer()
         answer = append_sources(answer)
-        try:
-            from training.inference import load_model
-            parameters = load_model(body.model)[2].get("parameter_count") if generated else None
-        except Exception:
-            parameters = None
         return {"id":completion_id,"object":"chat.completion","created":now,
           "model":body.model,"choices":[{"index":0,"message":{"role":"assistant","content":answer},
           "finish_reason":"stop"}],"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0},
-          "datara":{"retrieval_only":not generated,"matches":len(ranked),"sources":sources,
-                    "parameter_count":parameters}}
+          "datara":{"retrieval_only":body.model == "datara-brain" or generation_fallback == "retrieval_excerpt",
+                    "model_generated":model_generated,"generation_fallback":generation_fallback,
+                    "matches":len(ranked),"sources":sources,"parameter_count":model_parameters}}

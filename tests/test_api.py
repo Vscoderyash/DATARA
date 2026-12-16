@@ -2,11 +2,13 @@ import unittest
 import os
 import sqlite3
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from starlette.requests import Request
 from unittest.mock import patch
 
 from api.index import app as shared_app, persist_records, scheduled_collect, ensure_turso_schema, model_corpus
 from api.personal import app as personal_app, count_new_records, collect_for_user
+from api.knowledge import _extractive_brain_answer, _model_draft_is_grounded
 
 
 class DocumentationRouteTests(unittest.TestCase):
@@ -21,6 +23,16 @@ class DocumentationRouteTests(unittest.TestCase):
         self.assertIn("/api/personal/docs", paths)
         self.assertIn("/api/personal/openapi.json", paths)
         self.assertIn("/api/personal/redoc", paths)
+
+
+class ModelListingTests(unittest.TestCase):
+    def test_split_model_checkpoints_are_listed_with_parameter_counts(self):
+        response = TestClient(shared_app).get("/v1/models")
+        self.assertEqual(response.status_code, 200)
+        models = {item["id"]: item for item in response.json()["data"]}
+        self.assertEqual(models["datara-100k"]["parameter_count"], 101_248)
+        self.assertEqual(models["datara-500k"]["parameter_count"], 500_000)
+        self.assertEqual(models["datara-1m"]["parameter_count"], 1_000_000)
 
 
 class PersistenceNoOpTests(unittest.TestCase):
@@ -177,6 +189,26 @@ class AuthenticatedBrainCorpusTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught:
             self.endpoint(authorization="", limit=10, cursor="0", cursor_end="", snapshot_at="", source="Wikipedia")
         self.assertEqual(caught.exception.status_code, 401)
+
+
+class CompactModelResponseGuardTests(unittest.TestCase):
+    def test_garbled_or_unrelated_model_draft_is_not_returned(self):
+        evidence = "Neural networks learn patterns from data through layers that transform inputs into useful representations."
+        self.assertFalse(_model_draft_is_grounded("is auts, ands, ands, ands, and a, and, ands", evidence))
+        self.assertFalse(_model_draft_is_grounded("The economy grew after policy changes in the latest report.", evidence))
+
+    def test_relevant_model_draft_can_be_returned(self):
+        evidence = "Neural networks learn patterns from data through layers that transform inputs into useful representations."
+        answer = "Neural networks learn patterns from data through layers and transform inputs into useful representations."
+        self.assertTrue(_model_draft_is_grounded(answer, evidence))
+
+    def test_fallback_keeps_the_retrieved_article_excerpt(self):
+        answer = _extractive_brain_answer([{
+            "title": "Neural network", "summary": "A neural network learns patterns from data. It uses layers to transform inputs."
+        }])
+        self.assertIn("Neural network", answer)
+        self.assertIn("learns patterns from data", answer)
+        self.assertIn("could not produce a grounded reply", answer)
 
 
 class PersonalCollectionCountTests(unittest.TestCase):
