@@ -1,7 +1,5 @@
-# Keep model inference on the CPU-only wheel for serverless bundle size.
---extra-index-url https://download.pytorch.org/whl/cpu
 fastapi
 feedparser
 libsql
-torch==2.15.0+cpu
+numpy>=2.0,<3
 tokenizers>=0.15,<1.0

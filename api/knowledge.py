@@ -604,8 +604,8 @@ def attach_knowledge_routes(app, ns):
                  "description": "Retrieval-only access to the shared DATARA Brain."}]
         for name in ("datara-100k", "datara-500k", "datara-1m"):
             manifest_file = model_root / name / "manifest.json"
-            checkpoint_file = model_root / name / "model.pt"
-            checkpoint_parts = list((model_root / name).glob("model.pt.part-*"))
+            checkpoint_file = model_root / name / "weights.npz"
+            checkpoint_parts = list((model_root / name).glob("weights.npz.part-*"))
             tokenizer_file = model_root / name / "tokenizer.json"
             if not (manifest_file.is_file() and (checkpoint_file.is_file() or checkpoint_parts)
                     and tokenizer_file.is_file()):

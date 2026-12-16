@@ -9,4 +9,5 @@ __pycache__/
 training/data/
 training/artifacts/
 training/*.pt
+models/*/model.pt
 training/tokenizer.json

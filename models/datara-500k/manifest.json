@@ -56,5 +56,6 @@
     "records_with_source_url": 774,
     "license_note": "The source directory retains page URLs and source names. Wikipedia text is CC BY-SA and should be attributed to the linked page."
   },
-  "checkpoint_sha256": "627509d6f2ee7d6be7d1e8e0816536a444636a8a4a3b51028afa64f12a0f5e43"
+  "checkpoint_sha256": "627509d6f2ee7d6be7d1e8e0816536a444636a8a4a3b51028afa64f12a0f5e43",
+  "inference_sha256": "23c9be5812e8ebcc70a2f776839c75f4d60909d0ff6ca111c851879a49ec2646"
 }

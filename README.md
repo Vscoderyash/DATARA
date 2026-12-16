@@ -49,7 +49,7 @@ Keys are created by `POST /api/personal/register`. Only SHA-256 hashes are store
 | `datara-1m` | 1,000,000 | Largest current DATARA model with Brain retrieval |
 | `datara-brain` | Retrieval service | Returns retrieved source records without model generation |
 
-Model IDs appear in `GET /v1/models` only when the matching checkpoint (or its verified parts), tokenizer, and training manifest are present in the deployment. Each trained model folder includes its weights, tokenizer, configuration, training/validation counts, loss, and checkpoint digest. The corpus and intermediate training data stay local and are not committed.
+Model IDs appear in `GET /v1/models` only when NumPy inference weights (or their verified parts), tokenizer, and training manifest are present in the deployment. Training uses PyTorch locally; the deployed API runs the same compact models with NumPy, keeping the serverless package small. Each trained model folder includes its weights, tokenizer, configuration, training/validation counts, loss, and digests. The corpus and intermediate training data stay local and are not committed.
 
 The shared Brain is continuously updated by bounded scheduled and manually requested batches. Adding records changes retrieval immediately; it does not train or change model parameters. A new training run is required to update model weights.
 

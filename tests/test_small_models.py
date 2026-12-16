@@ -7,13 +7,23 @@ from pathlib import Path
 
 if importlib.util.find_spec("torch"):
     import torch
+    import numpy as np
     from training.small_models import DATARACompact, MODEL_CONFIGS, count_parameters
-    from training.inference import _checkpoint_bytes
+    from training.inference import (
+        MODEL_CONFIGS as INFERENCE_CONFIGS,
+        _checkpoint_bytes,
+        _forward,
+        load_model,
+    )
 else:
     torch = None
+    np = None
     DATARACompact = None
     MODEL_CONFIGS = {}
+    INFERENCE_CONFIGS = {}
     _checkpoint_bytes = None
+    _forward = None
+    load_model = None
 
 
 class CompactModelTests(unittest.TestCase):
@@ -44,16 +54,29 @@ class CompactModelTests(unittest.TestCase):
     @unittest.skipIf(_checkpoint_bytes is None, "Install requirements-training.txt to verify checkpoint loading")
     def test_checkpoint_parts_are_reassembled_and_hash_checked(self):
         content = b"DATARA checkpoint bytes split across several deployment files"
-        manifest = {"id": "datara-test", "checkpoint_sha256": hashlib.sha256(content).hexdigest()}
+        manifest = {"id": "datara-test", "inference_sha256": hashlib.sha256(content).hexdigest()}
         with tempfile.TemporaryDirectory() as temporary_dir:
             directory = Path(temporary_dir)
             for index, start in enumerate(range(0, len(content), 11)):
-                part = directory / f"model.pt.part-{index:03d}"
+                part = directory / f"weights.npz.part-{index:03d}"
                 part.write_bytes(content[start:start + 11])
             self.assertEqual(_checkpoint_bytes(directory, manifest), content)
-            manifest["checkpoint_sha256"] = "0" * 64
+            manifest["inference_sha256"] = "0" * 64
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 _checkpoint_bytes(directory, manifest)
+
+    @unittest.skipIf(_forward is None, "Install inference requirements to verify NumPy model execution")
+    def test_numpy_forward_matches_pytorch_weights_for_each_model(self):
+        token_ids = [1, 3, 5]
+        for model_name, model_config in MODEL_CONFIGS.items():
+            with self.subTest(model=model_name):
+                weights, _, _ = load_model(model_name)
+                model = DATARACompact(model_config).eval()
+                model.load_state_dict({name: torch.from_numpy(value) for name, value in weights.items()}, strict=True)
+                with torch.inference_mode():
+                    expected = model(torch.tensor([token_ids], dtype=torch.long))[0][0].numpy()
+                actual = _forward(weights, token_ids, INFERENCE_CONFIGS[model_name])
+                np.testing.assert_allclose(actual, expected, rtol=0.005, atol=0.005)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 from urllib.request import Request
 
 import torch
+import numpy as np
 from tokenizers import Tokenizer, models, pre_tokenizers, decoders, trainers
 
 ROOT = Path(__file__).resolve().parent
@@ -44,6 +45,30 @@ def _sha256_file(path):
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _export_runtime_weights(model_dir):
+    """Export the best PyTorch checkpoint to compact NumPy inference shards."""
+    checkpoint_path = model_dir / "model.pt"
+    payload = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    arrays = {name: tensor.detach().cpu().numpy().astype(np.float32, copy=False)
+              for name, tensor in payload["state_dict"].items()}
+    inference_path = model_dir / "weights.npz"
+    np.savez_compressed(inference_path, **arrays)
+    digest = _sha256_file(inference_path)
+    for old_part in model_dir.glob("weights.npz.part-*"):
+        old_part.unlink()
+    chunk_size = 128 * 1024
+    with inference_path.open("rb") as source:
+        index = 0
+        while True:
+            chunk = source.read(chunk_size)
+            if not chunk:
+                break
+            (model_dir / f"weights.npz.part-{index:03d}").write_bytes(chunk)
+            index += 1
+    inference_path.unlink()
+    return digest
 
 
 def _write_corpus(rows, stats, server_total=None, snapshot_at=None):
@@ -256,6 +281,9 @@ def train_one(model_name, train_rows, val_rows, steps, batch_size, seed):
     config = MODEL_CONFIGS[model_name]
     model_dir = PROJECT_ROOT / "models" / model_name
     model_dir.mkdir(parents=True, exist_ok=True)
+    for pattern in ("model.pt.part-*", "weights.npz.part-*"):
+        for stale_part in model_dir.glob(pattern):
+            stale_part.unlink()
     texts = [prefix + answer for prefix, answer in train_rows]
     tokenizer = build_tokenizer(texts, config.vocab_size, model_dir / "tokenizer.json")
     train_data, pad_id = encode_examples(train_rows, tokenizer, config.max_seq_len)
@@ -303,6 +331,7 @@ def train_one(model_name, train_rows, val_rows, steps, batch_size, seed):
                 torch.save({"state_dict": model.cpu().state_dict()}, model_dir / "model.pt")
                 model.to(device)
 
+    inference_sha256 = _export_runtime_weights(model_dir)
     dataset_manifest = json.loads(DATASET_MANIFEST_PATH.read_text(encoding="utf-8"))
     manifest = {
         "id": model_name,
@@ -334,12 +363,15 @@ def train_one(model_name, train_rows, val_rows, steps, batch_size, seed):
     }
     (model_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest["checkpoint_sha256"] = _sha256_file(model_dir / "model.pt")
+    manifest["inference_sha256"] = inference_sha256
     (model_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     with log_path.open("a", encoding="utf-8") as log:
         log.write(json.dumps({"event": "complete", "model": model_name,
                               "parameter_count": parameters, "best_step": best_step,
                               "best_validation_loss": round(best_val, 6),
-                              "checkpoint_sha256": manifest["checkpoint_sha256"]}) + "\n")
+                              "checkpoint_sha256": manifest["checkpoint_sha256"],
+                              "inference_sha256": inference_sha256}) + "\n")
+    (model_dir / "model.pt").unlink(missing_ok=True)
     print(f"Saved {model_name}: {parameters:,} trainable parameters; validation loss {best_val:.4f}; best step {best_step}", flush=True)
     return manifest
 
