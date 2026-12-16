@@ -64,14 +64,37 @@ The corpus export is paginated and protected by the existing CRON_SECRET. It exp
 
 The script refuses to train if it has fewer than 100,000 tokens or cannot build the required 7,828-token vocabulary. This is only a smoke-test threshold, not enough data to establish useful quality. Scaling-law research has suggested roughly 20 training tokens per parameter in one compute-optimal setting; for 10M parameters, that is about 200M tokens. This is an estimate, not a guarantee. Use clean, appropriately licensed data and evaluate on held-out data.
 
-Outputs are written locally:
-- `training/data/brain_corpus.jsonl`
-- `training/tokenizer.json`
-- `training/datara-10m.pt`
+Outputs default to `training/artifacts/` (override with `DATARA_ARTIFACT_DIR`). The fetched corpus and dataset manifest are in `training/artifacts/data/`; tokenizer, checkpoint, run manifest, and JSONL training log are in `training/artifacts/`.
 
 Do not upload training checkpoints or secrets to the public repository. The model is not trained until the training script completes and produces a checkpoint with a measured validation loss. After training, start the local chat with `python training/chat.py`.
 
-## Connect a chat client
+## Serve the trained model
 
-The existing personal API-key and MCP flow can connect Jarvis to DATARA Brain search. That returns retrieved records; it does not run the 10M model. Generated model answers through DATARA's API require a separately hosted, authenticated inference service and an explicit server-side provider connection. This repository does not currently configure that host or contain a trained checkpoint.
+`training/server.py` provides `/v1/models` and `/v1/chat/completions` on a dedicated host. It requires a verified completed checkpoint and manifest in a persistent artifact directory, plus `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` so it can validate existing DATARA personal API keys. It returns HTTP 503 until a valid checkpoint is installed. Keep those environment values in the model host's secret settings.
+
+Build the provided CPU inference container from the repository root and mount completed artifacts read-only at `/models/datara-10m`:
+
+```bash
+docker build -f Dockerfile.model -t datara-model .
+docker run --rm -p 8000:8000 \
+  -v "$PWD/training/artifacts:/models/datara-10m:ro" \
+  -e TURSO_DATABASE_URL="$TURSO_DATABASE_URL" \
+  -e TURSO_AUTH_TOKEN="$TURSO_AUTH_TOKEN" \
+  datara-model
+```
+
+The container is a deployment package; it does not provision a host, HTTPS domain, or persistent volume. The repository currently has no production model-host URL or trained checkpoint, so the public production API is not yet available. Once hosted, the base URL is the host's HTTPS origin and the model ID is `datara-10m`.
+
+Create a key by registering at `POST https://datara-xi.vercel.app/api/personal/register`; the response contains a key once. Revoke it through `POST https://datara-xi.vercel.app/api/personal/revoke-key` with `Authorization: Bearer <key>`. The server stores only the key hash and reuses the same key for model API access. Default limits are 30 requests per minute and 1,000 per day per key; configure them with `DATARA_MODEL_RATE_LIMIT_PER_MINUTE` and `DATARA_MODEL_RATE_LIMIT_PER_DAY`.
+
+OpenAI-compatible request shape after deployment:
+
+```bash
+curl https://YOUR_MODEL_HOST/v1/chat/completions \
+  -H "Authorization: Bearer YOUR_DATARA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"datara-10m","messages":[{"role":"user","content":"Summarize the latest climate research."}],"stream":true}'
+```
+
+The response's `datara` metadata separates model-generated text from retrieved DATARA records and lists source URLs. `stream: true` returns server-sent events. This does not connect JARVIS or another client automatically; configure the client only if it supports a custom OpenAI-compatible base URL. The existing retrieval endpoint continues to expose `datara-brain`, a separate service that returns sourced records without generating an answer from model weights.
 

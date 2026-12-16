@@ -1,0 +1,17 @@
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    DATARA_MODEL_ARTIFACT_DIR=/models/datara-10m
+
+WORKDIR /app
+
+COPY requirements.txt requirements-training.txt ./
+RUN python -m pip install --no-cache-dir -r requirements.txt uvicorn "tokenizers>=0.15,<1.0" \
+    && python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.2"
+
+COPY api ./api
+COPY training/model.py training/chat.py training/server.py ./training/
+
+EXPOSE 8000
+CMD ["uvicorn", "training.server:app", "--host", "0.0.0.0", "--port", "8000"]
