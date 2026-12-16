@@ -381,14 +381,42 @@ def attach_knowledge_routes(app, ns):
 
     @app.post("/api/ingestion/wikipedia")
     def ingest_wikipedia(authorization: str = Header(default="")):
-        # Protect the network- and database-consuming trigger from anonymous requests.
+        # Vercel Cron is authorized with CRON_SECRET. The public dashboard has no
+        # access to that secret, so allow manual batches through a durable,
+        # global cooldown instead of asking the browser to expose an admin token.
         secret = os.getenv("CRON_SECRET", "")
-        if not secret:
-            raise HTTPException(503, "Wikipedia collection is not configured: set CRON_SECRET in the Vercel project environment and redeploy.")
-        if not hmac.compare_digest(authorization, "Bearer " + secret):
-            raise HTTPException(401, "Unauthorized")
-        # Same bounded collector is also called by the scheduled job.
-        result = collect_wikipedia_batch(ns)
+        cron_authorized = bool(secret and hmac.compare_digest(authorization, "Bearer " + secret))
+        if not cron_authorized:
+            cooldown_seconds = 900
+            state_key = "public_wikipedia_last_started"
+            now = int(time.time())
+            conn = None
+            try:
+                conn = _conn(ns)
+                claimed = conn.execute(
+                    """INSERT INTO datara_ingestion_state(state_key,state_value,updated_at)
+                    VALUES(?,?,?)
+                    ON CONFLICT(state_key) DO UPDATE SET
+                      state_value=excluded.state_value,updated_at=excluded.updated_at
+                    WHERE CAST(datara_ingestion_state.state_value AS INTEGER) <= ?
+                    RETURNING state_value""",
+                    [state_key, str(now), _now(), now - cooldown_seconds]
+                ).fetchone()
+                conn.commit()
+                if not claimed:
+                    last_started = int(_state(conn, state_key, "0"))
+                    retry_after = max(1, cooldown_seconds - (now - last_started))
+                    raise HTTPException(429, "A Wikipedia batch was recently started. Try again in about " + str((retry_after + 59) // 60) + " minutes.")
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(503, "Wikipedia collection is unavailable because shared Turso storage could not enforce its safety limit.") from exc
+            finally:
+                if conn is not None:
+                    try: conn.close()
+                    except Exception: pass
+        # Match the scheduled batch size and keep manual runs bounded.
+        result = collect_wikipedia_batch(ns, limit=12)
         if result.get("error"):
             raise HTTPException(503, result["error"])
         return result
