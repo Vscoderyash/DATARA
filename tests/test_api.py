@@ -1,8 +1,12 @@
 import unittest
+import os
+import sqlite3
+from fastapi import HTTPException
+from starlette.requests import Request
 from unittest.mock import patch
 
-from api.index import app as shared_app, persist_records
-from api.personal import app as personal_app, count_new_records
+from api.index import app as shared_app, persist_records, scheduled_collect, ensure_turso_schema, model_corpus
+from api.personal import app as personal_app, count_new_records, collect_for_user
 
 
 class DocumentationRouteTests(unittest.TestCase):
@@ -30,6 +34,99 @@ class PersistenceNoOpTests(unittest.TestCase):
     def test_empty_batch_is_not_reported_persisted_without_database(self, configured):
         self.assertFalse(persist_records([]))
 
+    @patch("api.index.turso_configured", return_value=True)
+    def test_degraded_duplicate_does_not_replace_better_summary(self, configured):
+        connection = sqlite3.connect(":memory:")
+        ensure_turso_schema(connection)
+        best_summary = "A detailed summary with enough information to be useful to readers and maintain context." * 2
+        persist_records([{
+            "id": "stable-id", "title": "Stable record title", "summary": best_summary,
+            "url": "https://example.test/item", "source": "Example", "quality_score": 90,
+            "content_hash": "best-hash", "tags": ["science"],
+        }], conn=connection)
+        persist_records([{
+            "id": "stable-id", "title": "Stable record title", "summary": "Short.",
+            "url": "https://example.test/item", "source": "Example", "quality_score": 100,
+            "content_hash": "degraded-hash", "tags": [],
+        }], conn=connection)
+        row = connection.execute("SELECT summary,quality_score,content_hash FROM records WHERE id='stable-id'").fetchone()
+        self.assertEqual(row, (best_summary, 90, "best-hash"))
+        connection.close()
+
+
+class ScheduledCollectorEvidenceTests(unittest.TestCase):
+    @patch.dict(os.environ, {"CRON_SECRET": "test-only-secret"})
+    @patch("api.index.collect")
+    def test_vercel_schedule_header_is_recorded_as_scheduled(self, collect):
+        request = Request({"type":"http", "headers":[(b"x-vercel-cron-schedule", b"0 3 * * *")]})
+        scheduled_collect(request, authorization="Bearer test-only-secret")
+        collect.assert_called_once_with(trigger="vercel_cron", scheduler_evidence=True)
+
+    @patch.dict(os.environ, {"CRON_SECRET": "test-only-secret"})
+    @patch("api.index.collect")
+    def test_authorized_manual_request_is_not_mislabeled_as_scheduled(self, collect):
+        request = Request({"type":"http", "headers":[]})
+        scheduled_collect(request, authorization="Bearer test-only-secret")
+        collect.assert_called_once_with(trigger="authorized_request")
+
+    @patch.dict(os.environ, {"CRON_SECRET": ""})
+    def test_scheduled_collection_rejects_requests_without_secret(self):
+        request = Request({"type":"http", "headers":[]})
+        with self.assertRaises(HTTPException) as caught:
+            scheduled_collect(request, authorization="")
+        self.assertEqual(caught.exception.status_code, 401)
+
+
+class CorpusCursorTests(unittest.TestCase):
+    def setUp(self):
+        self.database_uri = "file:datara-corpus-test?mode=memory&cache=shared"
+        self.keeper = sqlite3.connect(self.database_uri, uri=True)
+        self.keeper.execute("""CREATE TABLE records(
+          id TEXT PRIMARY KEY,title TEXT,summary TEXT,url TEXT,source TEXT,category TEXT,
+          published TEXT,collected_at TEXT,quality_score INTEGER,content_hash TEXT,tags_json TEXT)""")
+        for index in range(3):
+            self.keeper.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?)", [
+                f"record-{index}", f"Record {index}", "A useful summary", f"https://example.test/{index}",
+                "Example", "Science", "", "2026-12-16T00:00:00+00:00", 80, f"hash-{index}", "[]",
+            ])
+        self.keeper.commit()
+
+    def tearDown(self):
+        self.keeper.close()
+
+    @patch.dict(os.environ, {"CRON_SECRET":"test-only-secret"})
+    @patch("api.index.turso_configured", return_value=True)
+    @patch("api.index.turso_connect")
+    def test_cursor_pages_are_stable_when_new_rows_are_inserted(self, connect, configured):
+        connect.side_effect = lambda: sqlite3.connect(self.database_uri, uri=True)
+        first = model_corpus(authorization="Bearer test-only-secret", limit=2, offset=0,
+                             cursor="", cursor_end="", snapshot_at="")
+        self.assertEqual(len(first["items"]), 2)
+        self.assertEqual(first["total"], 3)
+
+        self.keeper.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?)", [
+            "record-new", "Record new", "A useful summary", "https://example.test/new",
+            "Example", "Science", "", "2026-12-16T00:00:00+00:00", 80, "hash-new", "[]",
+        ])
+        self.keeper.commit()
+        second = model_corpus(
+            authorization="Bearer test-only-secret", limit=2, offset=0, cursor=first["next_cursor"],
+            cursor_end=first["cursor_end"], snapshot_at=first["snapshot_at"],
+        )
+        self.assertEqual([item["id"] for item in second["items"]], ["record-2"])
+        self.assertEqual(second["total"], 3)
+        self.assertIsNone(second["next_cursor"])
+
+    @patch.dict(os.environ, {"CRON_SECRET":"test-only-secret"})
+    @patch("api.index.turso_configured", return_value=True)
+    @patch("api.index.turso_connect")
+    def test_cursor_rejects_invalid_values(self, connect, configured):
+        connect.side_effect = lambda: sqlite3.connect(self.database_uri, uri=True)
+        with self.assertRaises(HTTPException) as caught:
+            model_corpus(authorization="Bearer test-only-secret", limit=200, offset=0,
+                         cursor="not-an-integer", cursor_end="", snapshot_at="")
+        self.assertEqual(caught.exception.status_code, 400)
+
 
 class PersonalCollectionCountTests(unittest.TestCase):
     def test_counts_new_ids_not_total_source_record_count(self):
@@ -47,6 +144,50 @@ class PersonalCollectionCountTests(unittest.TestCase):
 
     def test_empty_batch_has_no_new_records(self):
         self.assertEqual(count_new_records({"already-stored"}, []), 0)
+
+
+class PersonalCollectionRetryTests(unittest.TestCase):
+    def setUp(self):
+        self.database_uri = "file:datara-personal-retries?mode=memory&cache=shared"
+        self.keeper = sqlite3.connect(self.database_uri, uri=True)
+        self.keeper.executescript("""
+          CREATE TABLE datara_personal_state(user_id TEXT PRIMARY KEY,next_source INTEGER NOT NULL DEFAULT 0,last_collected TEXT);
+          CREATE TABLE datara_personal_source_retries(user_id TEXT NOT NULL,source_name TEXT NOT NULL,failures INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,source_name));
+          CREATE TABLE datara_personal_sources(user_id TEXT NOT NULL,source_name TEXT NOT NULL,status TEXT NOT NULL,checked_at TEXT NOT NULL,item_count INTEGER NOT NULL DEFAULT 0,error TEXT,PRIMARY KEY(user_id,source_name));
+          CREATE TABLE datara_personal_records(user_id TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,summary TEXT,url TEXT,source TEXT,category TEXT,published TEXT,collected_at TEXT,quality_score INTEGER,content_hash TEXT,tags_json TEXT,PRIMARY KEY(user_id,id));
+        """)
+        self.keeper.commit()
+
+    def tearDown(self):
+        self.keeper.close()
+
+    @patch("api.personal.SOURCES", [
+        {"name":"Feed A","url":"https://a.test/feed","category":"Science"},
+        {"name":"Feed B","url":"https://b.test/feed","category":"Science"},
+        {"name":"Feed C","url":"https://c.test/feed","category":"Science"},
+    ])
+    @patch("api.personal.db")
+    def test_failed_feed_is_retried_twice_then_cursor_advances(self, database):
+        database.side_effect = lambda: sqlite3.connect(self.database_uri, uri=True)
+        def parse_source(source):
+            if source["name"] == "Feed A":
+                raise RuntimeError("offline")
+            return []
+
+        with patch("api.personal.parse_feed", side_effect=parse_source) as parse_feed:
+            for expected_failures in (1, 2, 0):
+                collect_for_user("test-user", count=1)
+                state = self.keeper.execute("SELECT next_source FROM datara_personal_state WHERE user_id='test-user'").fetchone()
+                retry = self.keeper.execute("SELECT failures FROM datara_personal_source_retries WHERE user_id='test-user' AND source_name='Feed A'").fetchone()
+                if expected_failures:
+                    self.assertEqual(state[0], 0)
+                    self.assertEqual(retry[0], expected_failures)
+                else:
+                    self.assertEqual(state[0], 1)
+                    self.assertEqual(retry[0], 0)
+                self.keeper.execute("UPDATE datara_personal_state SET last_collected='2000-01-01T00:00:00+00:00' WHERE user_id='test-user'")
+                self.keeper.commit()
+            self.assertEqual(parse_feed.call_count, 3)
 
 
 if __name__ == "__main__":

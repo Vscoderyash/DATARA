@@ -27,6 +27,7 @@ DATARA is a personal knowledge engine and API. Each account receives an independ
 | GET | /api/personal/health | Check personal storage and collector configuration |
 | GET | /api/personal/me | Read account details |
 | POST | /api/personal/rotate-key | Revoke the old key and issue a new one |
+| POST | /api/personal/revoke-key | Permanently revoke the current key |
 | POST | /api/personal/collect | Collect configured feeds into the caller's private index |
 | GET | /api/personal/records | List/search personal records |
 | POST | /api/personal/search | Search the personal index |
@@ -44,9 +45,11 @@ Required Vercel production variables:
 Personal tables are created automatically. Verify /api/health and confirm turso_connected is true and durable_storage is true.
 
 ## Collection cadence and hosting limits
-Vercel cron jobs are configured with the `crons` array in `vercel.json`. The background collectors run daily so they work on the Hobby plan, which only permits one run per cron job per day. A plan that permits more frequent cron schedules can use a shorter interval. While a user is signed in to the personal page and its tab is visible, it requests one five-feed batch every five minutes. This is active-tab collection, not a permanently running worker or true real-time streaming; serverless functions still start per request.
+The production Vercel Cron Jobs in `vercel.json` run daily (`0 3 * * *` and `0 4 * * *`, UTC). Vercel Hobby permits one run per day per cron with up to 59 minutes of timing variance; Pro and Enterprise permit once per minute. The project's Vercel plan must be checked in the Vercel dashboard before changing these schedules. The shared collector also has an optional GitHub Actions schedule in `.github/workflows/collect.yml` that requests a run every five minutes. Enable it by setting the Actions repository variable `DATARA_COLLECTION_ENABLED` to `true` and adding the Actions secret `DATARA_CRON_SECRET` with the same value as Vercel's `CRON_SECRET`. It skips safely if either setting is missing. GitHub scheduled runs are best-effort and may be delayed or dropped, and can be disabled after 60 days without repository activity; inspect Actions run history before treating that cadence as active. The daily Vercel schedule remains the fallback.
 
-The registry contains 105 feed streams: 25 curated publisher/research RSS feeds plus 80 Google News RSS topic searches. The Google News streams are topic queries, not 80 separate publishers and not full Google Search access. Each collection request processes only five feeds to stay within serverless execution limits. For one active user, the visible tab can cycle the registry in roughly 21 minutes if requests succeed; the scheduled background pass alone cycles it more slowly. Feed health is tracked per user. The collector stores feed metadata and summaries, not unrestricted copies of entire publisher sites.
+Each shared collection run uses a durable Turso lease. Public Wikipedia collection is limited to one request per 15 minutes, and per-user collection is limited server-side to one five-feed batch every five minutes per key. Source requests retry transient network and server errors once, with bounded timeouts and response sizes. The status API and dashboard report the schedule, latest collector trigger, last Wikipedia and feed events, the Vercel secret's configured/not-detected state, and recent source failure reasons. A visible personal page asks for another batch every five minutes; this is active-tab collection, not a permanently running worker or real-time streaming.
+
+The registry contains 105 feed streams: 25 curated publisher/research RSS feeds plus 80 Google News RSS topic searches. The Google News streams are topic queries, not 80 separate publishers and not full Google Search access. Each collection request processes only five feeds to stay within serverless execution limits. For one active user, the visible tab can cycle the registry in roughly 21 minutes if requests succeed; the daily scheduled background pass alone cycles it more slowly. Feed health is tracked per user. The collector stores feed metadata and summaries, not unrestricted copies of entire publisher sites.
 
 ## Claude Desktop
 Open /claude for setup instructions. The MCP server exposes search_knowledge, get_latest_data and get_knowledge_stats. Use mcp-remote with the personal API key as an Authorization header. Keep the key private.
@@ -111,9 +114,11 @@ The shared Brain now uses the same curated source directory as the personal coll
 - 25 publisher/research RSS feeds
 - 80 Google News topic-search RSS streams
 - 105 configured feed streams total; topic searches are not separate publishers and do not provide unrestricted Google Search access.
-- The scheduled shared collector processes five registry streams per run, alongside the legacy five-feed refresh and one bounded Wikipedia batch. The visible personal page requests another batch every five minutes.
+- The scheduled shared collector processes two registry streams per run, alongside one bounded Wikipedia batch. The visible personal page requests another five-feed personal batch every five minutes; the API enforces a per-key cooldown.
 - The source directory is visible at `GET /api/sources/registry`; actual collection health and coverage are reported by `GET /api/ingestion/status`.
 - `POST /api/ingestion/sources` is protected by the Vercel `CRON_SECRET` bearer token.
+- Shared scheduled and chat-triggered collection use a Turso-backed lease and cooldown so separate serverless instances cannot all start collection at once.
+- Failed source streams remain at the durable cursor for up to two scheduled retries before the cursor advances and revisits them on the next cycle.
 - Retrieval query normalization removes common question words and ranking now gives stronger weight to title matches than incidental summary matches.
 
 The configured feed streams are not 1,000 independent websites. The 1,000-source target remains future work and must be populated with verified publishers and official feeds before being counted as achieved.
@@ -128,8 +133,10 @@ Shared and personal retrieval combine explicit concept aliases, field-weighted l
 - A separate local decoder-only model is defined in `training/model.py`.
 - Its current architecture has 10,164,288 trainable parameters; the model checks that it meets the 10M minimum.
 - The shared Brain corpus can be exported in authenticated pages through `GET /api/model/corpus`; requests require `Authorization: Bearer CRON_SECRET`.
+- The export contains only public shared records and includes the record ID, content hash, source, and source URL; it does not export private user indexes.
 - The optional local training dependencies are in `requirements-training.txt`; follow `training/README.md`.
 - Training is not performed by the Vercel deployment. The checkpoint is created only after a local training run completes.
 - The 10M model is an untrained experimental configuration, not a replacement for a modern foundation model. Parameter count alone is not a quality measure.
 - Brain retrieval and model weights are separate: adding records updates retrieval immediately, while changing model weights requires a separate training run. Automatic collection does not perform forward passes, calculate loss, run backpropagation, or update model parameters.
+- API keys are created and stored as hashes for the personal MCP service. A trained-model API and inference host are not configured or deployed by this repository yet; do not use `datara-brain` as if it were generated model output.
 

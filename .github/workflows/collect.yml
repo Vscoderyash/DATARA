@@ -1,0 +1,55 @@
+name: DATARA shared collection
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: datara-shared-collection
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.repository == 'Vscoderyash/DATARA'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Invoke the protected production collector
+        env:
+          DATARA_COLLECTION_ENABLED: ${{ vars.DATARA_COLLECTION_ENABLED }}
+          DATARA_CRON_SECRET: ${{ secrets.DATARA_CRON_SECRET }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, urlopen
+
+          if os.environ.get("DATARA_COLLECTION_ENABLED", "").lower() != "true":
+              print("Collection skipped: set the DATARA_COLLECTION_ENABLED repository variable to true to enable this schedule.")
+              sys.exit(0)
+
+          secret = os.environ.get("DATARA_CRON_SECRET", "")
+          if not secret:
+              print("Collection skipped: configure DATARA_CRON_SECRET in repository Actions secrets.")
+              sys.exit(0)
+
+          request = Request(
+              "https://datara-xi.vercel.app/api/cron/collect",
+              headers={"Authorization": "Bearer " + secret, "Accept": "application/json",
+                       "X-DATARA-Scheduler": "github-actions"},
+          )
+          try:
+              with urlopen(request, timeout=120) as response:
+                  result = json.loads(response.read(200_000).decode("utf-8"))
+          except HTTPError as exc:
+              raise SystemExit(f"Collection request failed with HTTP {exc.code}.")
+          except (TimeoutError, URLError) as exc:
+              raise SystemExit(f"Collection request failed: {type(exc).__name__}.")
+
+          print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+          if result.get("status") not in ("healthy", "skipped") or not result.get("persisted", False):
+              raise SystemExit("Collection did not confirm a durable successful run.")
+          PY

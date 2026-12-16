@@ -1,10 +1,11 @@
 import hashlib, hmac, json, os, secrets
-from datetime import datetime, timezone
-from urllib.request import Request, urlopen
+from datetime import datetime, timedelta, timezone
+from urllib.request import Request
 from urllib.parse import urlsplit, urlunsplit
 import re
 from urllib.parse import quote_plus
 import feedparser
+from api.collection import fetch_bytes
 from fastapi import FastAPI, Header, HTTPException, Query, Request as FastAPIRequest
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -70,6 +71,9 @@ def db():
       item_count INTEGER NOT NULL DEFAULT 0,error TEXT,PRIMARY KEY(user_id,source_name))""")
     c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_state(
       user_id TEXT PRIMARY KEY,next_source INTEGER NOT NULL DEFAULT 0,last_collected TEXT)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_source_retries(
+      user_id TEXT NOT NULL,source_name TEXT NOT NULL,failures INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(user_id,source_name))""")
     c.execute("CREATE TABLE IF NOT EXISTS datara_personal_cursor(id INTEGER PRIMARY KEY CHECK(id=1),last_user_id TEXT NOT NULL DEFAULT '')")
     c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_feedback(
       user_id TEXT NOT NULL,record_id TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating IN (-1,1)),
@@ -94,8 +98,7 @@ def user_from_header(authorization):
 
 def parse_feed(source):
     req=Request(source["url"],headers={"User-Agent":"DATARA/1.0 public-feed-indexer"})
-    with urlopen(req,timeout=7) as response:
-        parsed=feedparser.parse(response.read(1200000))
+    parsed=feedparser.parse(fetch_bytes(req,timeout=4,max_bytes=1200000))
     items=[]
     for entry in parsed.entries[:30]:
         title=clean(entry.get("title"))
@@ -126,11 +129,21 @@ def count_new_records(existing_ids, items):
 
 def collect_for_user(uid,count=5):
     c=db()
-    state=c.execute("SELECT next_source FROM datara_personal_state WHERE user_id=?",[uid]).fetchone()
-    start=int(state[0]) if state else 0
+    c.execute("INSERT OR IGNORE INTO datara_personal_state(user_id,next_source,last_collected) VALUES(?,0,NULL)",[uid])
+    current=datetime.now(timezone.utc)
+    cutoff=(current-timedelta(seconds=300)).isoformat()
+    state=c.execute("""UPDATE datara_personal_state SET last_collected=?
+      WHERE user_id=? AND (last_collected IS NULL OR last_collected<=?)
+      RETURNING next_source""",[current.isoformat(),uid,cutoff]).fetchone()
+    if not state:
+        c.close()
+        raise HTTPException(429,"A feed batch was collected for this key recently. Try again in about 5 minutes.",headers={"Retry-After":"300"})
+    start=int(state[0])
+    c.commit()
     fetched=0; added=0; errors=[]
-    for offset in range(min(count,len(SOURCES))):
-        source=SOURCES[(start+offset)%len(SOURCES)]
+    batch_size=min(count,len(SOURCES))
+    batch=[SOURCES[(start+offset)%len(SOURCES)] for offset in range(batch_size)]
+    for source in batch:
         try:
             items=parse_feed(source)
             incoming_ids=sorted({r["id"] for r in items if r.get("id")})
@@ -142,23 +155,26 @@ def collect_for_user(uid,count=5):
             if incoming_hashes:
                 conditions.append("content_hash IN ("+",".join("?" for _ in incoming_hashes)+")")
                 args.extend(incoming_hashes)
-            existing_ids=set(); seen_hashes=set()
+            existing_hash_by_id={}; seen_hashes=set()
             if conditions:
                 existing_rows=c.execute(
                     "SELECT id,content_hash FROM datara_personal_records WHERE user_id=? AND ("+" OR ".join(conditions)+")",
                     args
                 ).fetchall()
-                existing_ids={row[0] for row in existing_rows}
+                existing_hash_by_id={row[0]:row[1] for row in existing_rows}
                 seen_hashes={row[1] for row in existing_rows if row[1]}
             seen_ids=set(); unique_items=[]
             for r in items:
                 rid=r.get("id"); content_hash=r.get("content_hash")
                 if not rid or rid in seen_ids:
                     continue
-                if rid not in existing_ids and content_hash and content_hash in seen_hashes:
+                seen_ids.add(rid)
+                if content_hash and existing_hash_by_id.get(rid)==content_hash:
                     continue
-                unique_items.append(r); seen_ids.add(rid)
-                if rid not in existing_ids:
+                if content_hash and content_hash in seen_hashes:
+                    continue
+                unique_items.append(r)
+                if rid not in existing_hash_by_id:
                     added+=1
                 if content_hash:
                     seen_hashes.add(content_hash)
@@ -166,9 +182,30 @@ def collect_for_user(uid,count=5):
                 c.execute("""INSERT INTO datara_personal_records
                  (user_id,id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                 ON CONFLICT(user_id,id) DO UPDATE SET title=excluded.title,summary=excluded.summary,
-                 category=excluded.category,published=excluded.published,collected_at=excluded.collected_at,
-                 quality_score=excluded.quality_score,content_hash=excluded.content_hash,tags_json=excluded.tags_json""",
+                 ON CONFLICT(user_id,id) DO UPDATE SET
+                 title=CASE WHEN trim(excluded.title)!='' THEN excluded.title ELSE datara_personal_records.title END,
+                 summary=CASE WHEN trim(COALESCE(excluded.summary,''))!=''
+                   AND length(trim(excluded.summary))>=length(trim(COALESCE(datara_personal_records.summary,'')))
+                   AND COALESCE(excluded.quality_score,0)>=COALESCE(datara_personal_records.quality_score,0)
+                   THEN excluded.summary ELSE datara_personal_records.summary END,
+                 url=COALESCE(NULLIF(excluded.url,''),datara_personal_records.url),
+                 source=COALESCE(NULLIF(excluded.source,''),datara_personal_records.source),
+                 category=COALESCE(NULLIF(excluded.category,''),datara_personal_records.category),
+                 published=COALESCE(NULLIF(excluded.published,''),datara_personal_records.published),
+                 collected_at=CASE WHEN trim(COALESCE(excluded.summary,''))!=''
+                   AND length(trim(excluded.summary))>=length(trim(COALESCE(datara_personal_records.summary,'')))
+                   AND COALESCE(excluded.quality_score,0)>=COALESCE(datara_personal_records.quality_score,0)
+                   THEN excluded.collected_at ELSE datara_personal_records.collected_at END,
+                 quality_score=MAX(COALESCE(datara_personal_records.quality_score,0),COALESCE(excluded.quality_score,0)),
+                 content_hash=CASE WHEN trim(COALESCE(excluded.summary,''))!=''
+                   AND length(trim(excluded.summary))>=length(trim(COALESCE(datara_personal_records.summary,'')))
+                   AND COALESCE(excluded.quality_score,0)>=COALESCE(datara_personal_records.quality_score,0)
+                   THEN excluded.content_hash ELSE datara_personal_records.content_hash END,
+                 tags_json=CASE WHEN excluded.tags_json IS NOT NULL AND excluded.tags_json!='[]'
+                   THEN excluded.tags_json ELSE datara_personal_records.tags_json END
+                 WHERE trim(COALESCE(excluded.summary,''))!=''
+                   AND length(trim(excluded.summary))>=length(trim(COALESCE(datara_personal_records.summary,'')))
+                   AND COALESCE(excluded.quality_score,0)>=COALESCE(datara_personal_records.quality_score,0)""",
                  [uid,r["id"],r["title"],r["summary"],r["url"],r["source"],r["category"],r["published"],
                   r["collected_at"],r["quality_score"],r["content_hash"],r["tags_json"]])
             fetched+=len(items)
@@ -182,14 +219,30 @@ def collect_for_user(uid,count=5):
               VALUES(?,?, 'error', ?, 0, ?) ON CONFLICT(user_id,source_name) DO UPDATE SET
               status='error',checked_at=excluded.checked_at,error=excluded.error""",
               [uid,source["name"],now(),msg])
-    nxt=(start+min(count,len(SOURCES)))%len(SOURCES)
+    error_names={item["source"] for item in errors}
+    failed_offsets=[]
+    for offset,source in enumerate(batch):
+        if source["name"] in error_names:
+            retry=c.execute("""INSERT INTO datara_personal_source_retries(user_id,source_name,failures)
+              VALUES(?,?,1) ON CONFLICT(user_id,source_name) DO UPDATE SET
+              failures=datara_personal_source_retries.failures+1 RETURNING failures""",[uid,source["name"]]).fetchone()
+            if int(retry[0])<=2:
+                failed_offsets.append(offset)
+            else:
+                c.execute("UPDATE datara_personal_source_retries SET failures=0 WHERE user_id=? AND source_name=?",
+                          [uid,source["name"]])
+        else:
+            c.execute("DELETE FROM datara_personal_source_retries WHERE user_id=? AND source_name=?",
+                      [uid,source["name"]])
+    nxt=((start+min(failed_offsets))%len(SOURCES)
+         if failed_offsets else (start+batch_size)%len(SOURCES))
     c.execute("""INSERT INTO datara_personal_state(user_id,next_source,last_collected) VALUES(?,?,?)
       ON CONFLICT(user_id) DO UPDATE SET next_source=excluded.next_source,last_collected=excluded.last_collected""",
       [uid,nxt,now()])
     c.commit()
     total=c.execute("SELECT COUNT(*) FROM datara_personal_records WHERE user_id=?",[uid]).fetchone()[0]
     c.close()
-    return {"sources_attempted":min(count,len(SOURCES)),"fetched":fetched,"new_estimate":added,
+    return {"sources_attempted":batch_size,"fetched":fetched,"new_estimate":added,
             "total_personal_records":total,"errors":errors,"collected_at":now()}
 
 def search_user(uid,query,limit=8):
@@ -213,7 +266,7 @@ def personal_health():
     result = {"status": "ok", "name": "DATARA Personal API", "durable_storage": False,
               "storage_configured": configured, "configured_feed_streams": len(SOURCES),
               "publisher_rss_feeds": 25, "google_news_topic_feeds": len(GOOGLE_NEWS_TOPICS),
-              "background_schedule": "daily (Vercel Hobby-compatible)", "active_tab_collection": "every 60 seconds"}
+              "background_schedule": "daily (Vercel Hobby-compatible)", "active_tab_collection": "once per 5 minutes per API key"}
     if not configured:
         result["storage"] = "not_configured"
         return JSONResponse(status_code=503, content=result)
@@ -286,6 +339,13 @@ def rotate_key(authorization:str=Header(default="")):
       [hashlib.sha256(token.encode()).hexdigest(),token[:12],uid])
     c.commit(); c.close()
     return {"api_key":token,"message":"Old key revoked. Save this new key securely."}
+
+@app.post("/api/personal/revoke-key")
+def revoke_key(authorization:str=Header(default="")):
+    uid=user_from_header(authorization); c=db()
+    c.execute("UPDATE datara_accounts SET active=0 WHERE user_id=?",[uid])
+    c.commit(); c.close()
+    return {"revoked":True,"message":"This DATARA API key has been revoked."}
 
 @app.post("/api/personal/collect")
 def collect(authorization:str=Header(default="")):

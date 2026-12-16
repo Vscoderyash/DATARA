@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from api.brain import rank_records, terms as brain_terms, expand_concepts
+from api.collection import fetch_bytes
 from api.personal import SOURCES as SOURCE_DIRECTORY
 
 WIKI_CATEGORIES = [
@@ -60,6 +61,89 @@ def _set_state(c, key, value):
       VALUES(?,?,?) ON CONFLICT(state_key) DO UPDATE SET
       state_value=excluded.state_value,updated_at=excluded.updated_at""", [key, str(value), _now()])
 
+
+def claim_rate_limit(ns, state_key, interval_seconds):
+    """Atomically enforce a shared cooldown using the existing Turso state table."""
+    now = int(time.time())
+    c = _conn(ns)
+    try:
+        claimed = c.execute("""INSERT INTO datara_ingestion_state(state_key,state_value,updated_at)
+          VALUES(?,?,?) ON CONFLICT(state_key) DO UPDATE SET
+          state_value=excluded.state_value,updated_at=excluded.updated_at
+          WHERE CAST(datara_ingestion_state.state_value AS INTEGER)<=?
+          RETURNING state_value""", [state_key, str(now), _now(), now - max(1, int(interval_seconds))]).fetchone()
+        c.commit()
+        return bool(claimed)
+    finally:
+        c.close()
+
+
+def claim_collection_lease(ns, lease_seconds=180):
+    """Claim the shared ingestion lease or return None when another run owns it."""
+    now = int(time.time())
+    lease_until = str(now + max(30, int(lease_seconds)))
+    c = _conn(ns)
+    try:
+        claimed = c.execute("""INSERT INTO datara_ingestion_state(state_key,state_value,updated_at)
+          VALUES('shared_collection_lease',?,?) ON CONFLICT(state_key) DO UPDATE SET
+          state_value=excluded.state_value,updated_at=excluded.updated_at
+          WHERE CAST(datara_ingestion_state.state_value AS INTEGER)<=?
+          RETURNING state_value""", [lease_until, _now(), now]).fetchone()
+        c.commit()
+        return claimed[0] if claimed else None
+    finally:
+        c.close()
+
+
+def release_collection_lease(ns, lease_value):
+    """Release only the lease value claimed by this invocation."""
+    if not lease_value:
+        return
+    c = _conn(ns)
+    try:
+        c.execute("DELETE FROM datara_ingestion_state WHERE state_key='shared_collection_lease' AND state_value=?",
+                  [str(lease_value)])
+        c.commit()
+    finally:
+        c.close()
+
+
+def _dedupe_records(c, items):
+    """Filter exact IDs and content already persisted or repeated in this batch."""
+    ids = sorted({item.get("id") for item in items if item.get("id")})
+    hashes = sorted({item.get("content_hash") for item in items if item.get("content_hash")})
+    conditions = []
+    args = []
+    if ids:
+        conditions.append("id IN (" + ",".join("?" for _ in ids) + ")")
+        args.extend(ids)
+    if hashes:
+        conditions.append("content_hash IN (" + ",".join("?" for _ in hashes) + ")")
+        args.extend(hashes)
+    existing = {}
+    seen_hashes = set()
+    if conditions:
+        rows = c.execute("SELECT id,content_hash FROM records WHERE " + " OR ".join(conditions), args).fetchall()
+        existing = {row[0]: row[1] for row in rows}
+        seen_hashes = {row[1] for row in rows if row[1]}
+    seen_ids = set()
+    unique_items = []
+    for item in items:
+        record_id = item.get("id")
+        content_hash = item.get("content_hash")
+        if not record_id or record_id in seen_ids:
+            continue
+        seen_ids.add(record_id)
+        if existing.get(record_id) == content_hash and content_hash:
+            continue
+        if content_hash and content_hash in seen_hashes:
+            continue
+        unique_items.append(item)
+        if content_hash:
+            seen_hashes.add(content_hash)
+    added = sum(1 for item in unique_items if item.get("id") not in existing)
+    return unique_items, added
+
 def collect_wikipedia_batch(ns, limit=35):
     """Fetch outside a DB session; use short-lived connections only for SQL work."""
     c = None
@@ -89,8 +173,7 @@ def collect_wikipedia_batch(ns, limit=35):
 
         req = Request("https://en.wikipedia.org/w/api.php?" + urlencode(params),
           headers={"User-Agent":"DATARA/2.2 (https://datara-xi.vercel.app/; public knowledge index)"})
-        with urlopen(req, timeout=18) as response:
-            payload = json.loads(response.read(2_500_000).decode("utf-8"))
+        payload = json.loads(fetch_bytes(req, timeout=8, max_bytes=2_500_000).decode("utf-8"))
         pages = payload.get("query",{}).get("pages",[]) or []
         items = []
         for page in pages:
@@ -110,44 +193,12 @@ def collect_wikipedia_batch(ns, limit=35):
             })
 
         c = _conn(ns)
-        existing_ids = set()
-        existing_hashes = set()
-        if items:
-            ids = sorted({x["id"] for x in items if x.get("id")})
-            hashes = sorted({x["content_hash"] for x in items if x.get("content_hash")})
-            conditions = []
-            args = []
-            if ids:
-                conditions.append("id IN (" + ",".join("?" for _ in ids) + ")")
-                args.extend(ids)
-            if hashes:
-                conditions.append("content_hash IN (" + ",".join("?" for _ in hashes) + ")")
-                args.extend(hashes)
-            rows = c.execute("SELECT id,content_hash FROM records WHERE " + " OR ".join(conditions), args).fetchall()
-            existing_ids = {row[0] for row in rows}
-            existing_hashes = {row[1] for row in rows if row[1]}
-        seen_ids = set()
-        seen_hashes = set(existing_hashes)
-        unique_items = []
-        added = 0
-        for item in items:
-            rid = item.get("id")
-            content_hash = item.get("content_hash")
-            if not rid or rid in seen_ids:
-                continue
-            if rid not in existing_ids and content_hash and content_hash in seen_hashes:
-                continue
-            unique_items.append(item)
-            seen_ids.add(rid)
-            if rid not in existing_ids:
-                added += 1
-            if content_hash:
-                seen_hashes.add(content_hash)
+        unique_items, added = _dedupe_records(c, items)
         saved = ns["persist_records"](unique_items, conn=c)
         next_tokens = payload.get("continue",{})
-        if next_tokens:
+        if saved and next_tokens:
             _set_state(c, "wiki_continue", json.dumps(next_tokens))
-        else:
+        elif saved:
             _set_state(c, "wiki_continue", "")
             _set_state(c, "wiki_category_index", (index + 1) % len(WIKI_CATEGORIES))
         _set_state(c, "wiki_last_category", category)
@@ -209,7 +260,7 @@ def collect_source_batch(ns, limit=5):
         fetched_by_source = []
         for source in batch:
             try:
-                items = ns["parse_feed"](source)
+                items = ns["parse_feed"](source, timeout=6)
                 fetched_by_source.append((source, items))
                 fetched += len(items)
             except Exception as exc:
@@ -218,39 +269,7 @@ def collect_source_batch(ns, limit=5):
 
         all_items = [item for _, items in fetched_by_source for item in items]
         c = _conn(ns)
-        incoming_ids = sorted({item["id"] for item in all_items if item.get("id")})
-        existing = set()
-        existing_hashes = set()
-        incoming_hashes = sorted({item["content_hash"] for item in all_items if item.get("content_hash")})
-        conditions = []
-        args = []
-        if incoming_ids:
-            conditions.append("id IN (" + ",".join("?" for _ in incoming_ids) + ")")
-            args.extend(incoming_ids)
-        if incoming_hashes:
-            conditions.append("content_hash IN (" + ",".join("?" for _ in incoming_hashes) + ")")
-            args.extend(incoming_hashes)
-        if conditions:
-            rows = c.execute("SELECT id,content_hash FROM records WHERE " + " OR ".join(conditions), args).fetchall()
-            existing = {row[0] for row in rows}
-            existing_hashes = {row[1] for row in rows if row[1]}
-        seen_ids = set()
-        seen_hashes = set(existing_hashes)
-        unique_items = []
-        new_count = 0
-        for item in all_items:
-            rid = item.get("id")
-            content_hash = item.get("content_hash")
-            if not rid or rid in seen_ids:
-                continue
-            if rid not in existing and content_hash and content_hash in seen_hashes:
-                continue
-            unique_items.append(item)
-            seen_ids.add(rid)
-            if rid not in existing:
-                new_count += 1
-            if content_hash:
-                seen_hashes.add(content_hash)
+        unique_items, new_count = _dedupe_records(c, all_items)
         saved = ns["persist_records"](unique_items, conn=c) if unique_items else True
         if saved:
             added = new_count
@@ -275,7 +294,21 @@ def collect_source_batch(ns, limit=5):
                 c.execute("UPDATE datara_shared_sources SET status='error',checked_at=?,error=? WHERE source_name=?",
                           [_now(), item["error"], item["source"]])
 
-        next_cursor = (cursor + len(batch)) % len(SOURCE_DIRECTORY)
+        failed_offsets = []
+        for offset, source in enumerate(batch):
+            retry_key = "source_retry_" + hashlib.sha256(source["name"].encode("utf-8")).hexdigest()[:20]
+            if source["name"] in error_names:
+                failures = int(_state(c, retry_key, "0")) + 1
+                if failures <= 2:
+                    _set_state(c, retry_key, failures)
+                    failed_offsets.append(offset)
+                else:
+                    # After two scheduled retries, let the cursor move and revisit next cycle.
+                    _set_state(c, retry_key, 0)
+            else:
+                _set_state(c, retry_key, 0)
+        next_cursor = ((cursor + min(failed_offsets)) % len(SOURCE_DIRECTORY)
+                       if failed_offsets else (cursor + len(batch)) % len(SOURCE_DIRECTORY))
         _set_state(c, "shared_source_cursor", next_cursor)
         status = "healthy" if not errors else ("partial_error" if healthy_count else "error")
         message = str(healthy_count) + "/" + str(len(batch)) + " streams healthy"
@@ -325,6 +358,10 @@ def ingestion_status(ns):
       "publisher_rss_sources":sum(1 for x in SOURCE_DIRECTORY if not x["name"].startswith("Google News:")),
       "topic_search_streams":sum(1 for x in SOURCE_DIRECTORY if x["name"].startswith("Google News:")),
       "coverage_status":"105_feed_streams_configured",
+      "schedule":{"provider":"Vercel Cron and optional GitHub Actions","expression":"0 3 * * *; */5 * * * *",
+        "interval":"daily on Vercel; every 5 minutes through GitHub Actions when its secret is configured",
+        "timezone":"UTC","note":"GitHub Actions requires DATARA_COLLECTION_ENABLED=true and DATARA_CRON_SECRET; scheduled runs are best-effort and can be delayed or dropped."},
+      "cron_secret_configured":bool(os.getenv("CRON_SECRET")),
       "note":"The registry contains publisher RSS feeds and Google News topic searches, not 105 independent publishers or unrestricted Google Search. Wikipedia extracts are incremental, not a complete dump."}
     if not ns["turso_configured"]():
         result["storage"]="runtime-memory"
@@ -334,7 +371,17 @@ def ingestion_status(ns):
     try:
         total = c.execute("SELECT COUNT(*) FROM records").fetchone()[0]
         wiki = c.execute("SELECT COUNT(*) FROM records WHERE source='Wikipedia'").fetchone()[0]
-        last = c.execute("SELECT source,status,fetched,added,created_at,message FROM datara_ingestion_events ORDER BY id DESC LIMIT 1").fetchone()
+        event_fields = "source,status,fetched,added,created_at,message"
+        last = c.execute("SELECT " + event_fields + " FROM datara_ingestion_events ORDER BY id DESC LIMIT 1").fetchone()
+        last_wikipedia = c.execute("SELECT " + event_fields + " FROM datara_ingestion_events WHERE source LIKE 'Wikipedia%' ORDER BY id DESC LIMIT 1").fetchone()
+        last_sources = c.execute("SELECT " + event_fields + " FROM datara_ingestion_events WHERE source='Source registry' ORDER BY id DESC LIMIT 1").fetchone()
+        try:
+            last_run_row = c.execute("SELECT state_value FROM datara_ingestion_state WHERE state_key='shared_last_run'").fetchone()
+            last_run = json.loads(last_run_row[0]) if last_run_row else None
+        except Exception:
+            last_run = None
+        recent_errors = c.execute("""SELECT source_name,error,checked_at FROM datara_shared_sources
+          WHERE status='error' AND error IS NOT NULL ORDER BY checked_at DESC LIMIT 5""").fetchall()
         source_counts = c.execute("""SELECT source_type,COUNT(*),
           SUM(CASE WHEN status!='not_checked' THEN 1 ELSE 0 END),
           SUM(CASE WHEN status='healthy' THEN 1 ELSE 0 END),
@@ -345,7 +392,11 @@ def ingestion_status(ns):
         failed = sum(int(x[4] or 0) for x in source_counts)
         result.update({"storage":"turso","total_records":total,"wikipedia_records":wiki,
           "source_registry":{"total":len(SOURCE_DIRECTORY),"publisher_rss":sum(1 for x in SOURCE_DIRECTORY if not x["name"].startswith("Google News:")),"topic_search":sum(1 for x in SOURCE_DIRECTORY if x["name"].startswith("Google News:")),"checked":checked,"healthy":healthy,"errors":failed,"not_checked":len(SOURCE_DIRECTORY)-checked},
-          "last_event":dict(zip(["source","status","fetched","added","at","message"],last)) if last else None})
+          "last_event":dict(zip(["source","status","fetched","added","at","message"],last)) if last else None,
+          "last_wikipedia_event":dict(zip(["source","status","fetched","added","at","message"],last_wikipedia)) if last_wikipedia else None,
+          "last_source_event":dict(zip(["source","status","fetched","added","at","message"],last_sources)) if last_sources else None,
+          "last_run":last_run,
+          "recent_errors":[dict(zip(["source","error","at"],row)) for row in recent_errors]})
         return result
     finally:
         c.close()
@@ -375,9 +426,17 @@ def attach_knowledge_routes(app, ns):
         if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
             raise HTTPException(401, "Unauthorized")
         try:
+            lease = claim_collection_lease(ns)
+        except Exception as exc:
+            raise HTTPException(503, "Shared collection is unavailable because durable storage could not enforce its concurrency limit.") from exc
+        if not lease:
+            raise HTTPException(429, "A shared collection run is already in progress. Try again shortly.")
+        try:
             return collect_source_batch(ns, limit=5)
         except Exception as exc:
             raise HTTPException(503, ns["clean"](exc)[:180])
+        finally:
+            release_collection_lease(ns, lease)
 
     @app.post("/api/ingestion/wikipedia")
     def ingest_wikipedia(authorization: str = Header(default="")):
@@ -386,40 +445,32 @@ def attach_knowledge_routes(app, ns):
         # global cooldown instead of asking the browser to expose an admin token.
         secret = os.getenv("CRON_SECRET", "")
         cron_authorized = bool(secret and hmac.compare_digest(authorization, "Bearer " + secret))
+        try:
+            lease = claim_collection_lease(ns)
+        except Exception as exc:
+            raise HTTPException(503, "Wikipedia collection is unavailable because durable storage could not enforce its concurrency limit.") from exc
+        if not lease:
+            raise HTTPException(429, "A shared collection run is already in progress. Try again shortly.")
         if not cron_authorized:
             cooldown_seconds = 900
             state_key = "public_wikipedia_last_started"
-            now = int(time.time())
-            conn = None
             try:
-                conn = _conn(ns)
-                claimed = conn.execute(
-                    """INSERT INTO datara_ingestion_state(state_key,state_value,updated_at)
-                    VALUES(?,?,?)
-                    ON CONFLICT(state_key) DO UPDATE SET
-                      state_value=excluded.state_value,updated_at=excluded.updated_at
-                    WHERE CAST(datara_ingestion_state.state_value AS INTEGER) <= ?
-                    RETURNING state_value""",
-                    [state_key, str(now), _now(), now - cooldown_seconds]
-                ).fetchone()
-                conn.commit()
-                if not claimed:
-                    last_started = int(_state(conn, state_key, "0"))
-                    retry_after = max(1, cooldown_seconds - (now - last_started))
-                    raise HTTPException(429, "A Wikipedia batch was recently started. Try again in about " + str((retry_after + 59) // 60) + " minutes.")
-            except HTTPException:
-                raise
+                if not claim_rate_limit(ns, state_key, cooldown_seconds):
+                    raise HTTPException(429, "A Wikipedia batch was recently started. Try again in about 15 minutes.", headers={"Retry-After":str(cooldown_seconds)})
+            except HTTPException as exc:
+                release_collection_lease(ns, lease)
+                raise exc
             except Exception as exc:
+                release_collection_lease(ns, lease)
                 raise HTTPException(503, "Wikipedia collection is unavailable because shared Turso storage could not enforce its safety limit.") from exc
-            finally:
-                if conn is not None:
-                    try: conn.close()
-                    except Exception: pass
         # Match the scheduled batch size and keep manual runs bounded.
-        result = collect_wikipedia_batch(ns, limit=12)
-        if result.get("error"):
-            raise HTTPException(503, result["error"])
-        return result
+        try:
+            result = collect_wikipedia_batch(ns, limit=12)
+            if result.get("error"):
+                raise HTTPException(503, result["error"])
+            return result
+        finally:
+            release_collection_lease(ns, lease)
 
     @app.get("/mcp/v1/models")
     @app.get("/v1/models")

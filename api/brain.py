@@ -111,9 +111,9 @@ def rank_records(query, records, feedback=None, limit=10):
     now = datetime.now(timezone.utc)
     ranked = []
     for record, (title_terms, summary_terms, tag_terms), vector in zip(corpus, tokenized, vectorized):
-        title_hits = wanted & title_terms
-        summary_hits = wanted & summary_terms
-        tag_hits = wanted & tag_terms
+        title_hits = expanded & title_terms
+        summary_hits = expanded & summary_terms
+        tag_hits = expanded & tag_terms
         matched = title_hits | summary_hits | tag_hits
         if not matched:
             continue

@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Query, Header
+from fastapi import FastAPI, Query, Header, Request as FastAPIRequest
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import feedparser, hashlib, hmac, re, json, os
@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import time
 from urllib.parse import urlparse, urlunparse, urlencode
 from urllib.request import Request, urlopen
+from api.collection import fetch_bytes
 
 app = FastAPI(title="DATARA API", description="From raw data to refined intelligence.", version="0.2.0", docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -50,11 +51,39 @@ def persist_records(items, conn=None):
             ensure_turso_schema(conn)
         sql="""INSERT INTO records (id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json)
         VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-        title=excluded.title,summary=excluded.summary,url=excluded.url,source=excluded.source,
-        category=excluded.category,published=excluded.published,collected_at=excluded.collected_at,
-        quality_score=excluded.quality_score,content_hash=excluded.content_hash,tags_json=excluded.tags_json"""
+        title=CASE WHEN trim(excluded.title)!='' THEN excluded.title ELSE records.title END,
+        summary=CASE WHEN trim(COALESCE(excluded.summary,''))!=''
+          AND length(trim(excluded.summary))>=length(trim(COALESCE(records.summary,'')))
+          AND COALESCE(excluded.quality_score,0)>=COALESCE(records.quality_score,0)
+          THEN excluded.summary ELSE records.summary END,
+        url=COALESCE(NULLIF(excluded.url,''),records.url),
+        source=COALESCE(NULLIF(excluded.source,''),records.source),
+        category=COALESCE(NULLIF(excluded.category,''),records.category),
+        published=COALESCE(NULLIF(excluded.published,''),records.published),
+        collected_at=CASE WHEN trim(COALESCE(excluded.summary,''))!=''
+          AND length(trim(excluded.summary))>=length(trim(COALESCE(records.summary,'')))
+          AND COALESCE(excluded.quality_score,0)>=COALESCE(records.quality_score,0)
+          THEN excluded.collected_at ELSE records.collected_at END,
+        quality_score=MAX(COALESCE(records.quality_score,0),COALESCE(excluded.quality_score,0)),
+        content_hash=CASE WHEN trim(COALESCE(excluded.summary,''))!=''
+          AND length(trim(excluded.summary))>=length(trim(COALESCE(records.summary,'')))
+          AND COALESCE(excluded.quality_score,0)>=COALESCE(records.quality_score,0)
+          THEN excluded.content_hash ELSE records.content_hash END,
+        tags_json=CASE WHEN excluded.tags_json IS NOT NULL AND excluded.tags_json!='[]'
+          THEN excluded.tags_json ELSE records.tags_json END
+        WHERE trim(COALESCE(excluded.summary,''))!=''
+          AND length(trim(excluded.summary))>=length(trim(COALESCE(records.summary,'')))
+          AND COALESCE(excluded.quality_score,0)>=COALESCE(records.quality_score,0)"""
         for r in items:
-            conn.execute(sql,[r.get("id"),r.get("title"),r.get("summary"),r.get("url"),r.get("source"),r.get("category"),r.get("published"),r.get("collected_at"),r.get("quality_score"),r.get("content_hash"),json.dumps(r.get("tags",[]))])
+            title=clean(r.get("title"))
+            summary=clean(r.get("summary"))
+            url=normalize_url(r.get("url"))
+            source=clean(r.get("source"))
+            record_id=clean(r.get("id"))
+            if not record_id or not title or not source or not url:
+                continue
+            content_hash=r.get("content_hash") or hashlib.sha256((title+summary).encode("utf-8")).hexdigest()
+            conn.execute(sql,[record_id,title,summary,url,source,clean(r.get("category")),clean(r.get("published")),r.get("collected_at"),int(r.get("quality_score") or 0),content_hash,json.dumps(r.get("tags",[]))])
         conn.commit()
         return True
     except Exception as e:
@@ -132,10 +161,10 @@ def quality_score(title, summary, url, published):
 
 def parse_feed(source, timeout=12):
     req = Request(source["url"], headers={"User-Agent":"DATARA/0.2 (+public research feed collector)"})
-    with urlopen(req, timeout=timeout) as response: raw = response.read(2_000_000)
+    raw = fetch_bytes(req, timeout=timeout, max_bytes=2_000_000)
     parsed = feedparser.parse(raw); out=[]; now=datetime.now(timezone.utc).isoformat()
     for entry in parsed.entries[:60]:
-        url=normalize_url(entry.get("link","")); title=clean(entry.get("title",""))
+        url=normalize_url(entry.get("link","")) or normalize_url(source.get("url")); title=clean(entry.get("title",""))
         summary=clean(entry.get("summary",entry.get("description","")))[:1200]
         if not title: continue
         key=hashlib.sha256((url or title.lower()).encode("utf-8")).hexdigest()[:20]
@@ -144,25 +173,68 @@ def parse_feed(source, timeout=12):
     return out
 
 def collect_one_chat_feed():
-    """Refresh one approved public RSS source during chat, with a per-instance cooldown."""
-    global chat_feed_cursor, last_chat_collection_at
-    now=time.time()
-    if now-last_chat_collection_at < 20:
-        return {"attempted":False,"reason":"cooldown","source":None,"fetched":0,"persisted":False}
-    source=FEEDS[chat_feed_cursor % len(FEEDS)]
-    chat_feed_cursor=(chat_feed_cursor+1) % len(FEEDS)
-    last_chat_collection_at=now
+    """Refresh at most one RSS source per minute across all app instances."""
+    if not turso_configured():
+        return {"attempted":False,"reason":"durable_storage_required","source":None,"fetched":0,"persisted":False}
     try:
-        items=parse_feed(source,timeout=8)
-        for item in items:
-            records[item["id"]]=item
-        saved=persist_records(items) if items else bool(turso_configured())
-        source_status[source["name"]]={"status":"healthy","checked_at":datetime.now(timezone.utc).isoformat(),"items":len(items)}
-        return {"attempted":True,"reason":"refreshed","source":source["name"],"fetched":len(items),"persisted":saved}
+        lease=claim_collection_lease(globals())
+    except Exception:
+        return {"attempted":False,"reason":"durable_storage_unavailable","source":None,"fetched":0,"persisted":False}
+    if not lease:
+        return {"attempted":False,"reason":"collection_in_progress","source":None,"fetched":0,"persisted":False}
+    c=None
+    run_id=None
+    source=None
+    try:
+        if not claim_rate_limit(globals(), "public_chat_collection_last_started", 60):
+            return {"attempted":False,"reason":"shared_cooldown","source":None,"fetched":0,"persisted":False}
+        c=turso_connect()
+        cursor_row=c.execute("SELECT state_value FROM datara_ingestion_state WHERE state_key='chat_feed_cursor'").fetchone()
+        cursor=int(cursor_row[0]) if cursor_row else 0
+        source=FEEDS[cursor % len(FEEDS)]
+        run_id=c.execute("""INSERT INTO datara_ingestion_events(source,status,fetched,added,message,created_at)
+          VALUES(?,?,?,?,?,?)""",["Chat RSS · "+source["name"],"running",0,0,"Fetching one approved RSS feed",datetime.now(timezone.utc).isoformat()]).lastrowid
+        c.commit(); c.close(); c=None
+
+        items=parse_feed(source,timeout=6)
+        c=turso_connect()
+        unique_items,added=_dedupe_records(c,items)
+        saved=persist_records(unique_items,conn=c) if unique_items else bool(turso_configured())
+        if saved:
+            next_cursor=(cursor+1)%len(FEEDS)
+            c.execute("""INSERT INTO datara_ingestion_state(state_key,state_value,updated_at)
+              VALUES('chat_feed_cursor',?,?) ON CONFLICT(state_key) DO UPDATE SET
+              state_value=excluded.state_value,updated_at=excluded.updated_at""",
+              [str(next_cursor),datetime.now(timezone.utc).isoformat()])
+            c.execute("UPDATE datara_ingestion_events SET status='healthy',fetched=?,added=?,message=? WHERE id=?",
+                      [len(items),added,"Chat RSS batch persisted",run_id])
+            for item in unique_items:
+                records[item["id"]]=item
+        else:
+            c.execute("UPDATE datara_ingestion_events SET status='storage_error',fetched=?,message=? WHERE id=?",
+                      [len(items),"Turso persistence failed",run_id])
+        c.commit(); c.close(); c=None
+        source_status[source["name"]]={"status":"healthy" if saved else "error","checked_at":datetime.now(timezone.utc).isoformat(),"items":len(items)}
+        return {"attempted":True,"reason":"refreshed" if saved else "storage_error","source":source["name"],"fetched":len(items),"added":added if saved else 0,"persisted":saved}
     except Exception as e:
         message=(clean(str(e)) or type(e).__name__)[:200]
-        source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}
-        return {"attempted":True,"reason":"source_error","source":source["name"],"fetched":0,"persisted":False,"error":message}
+        if c is not None and run_id is not None:
+            try:
+                c.execute("UPDATE datara_ingestion_events SET status='error',message=? WHERE id=?",[message,run_id])
+                c.commit()
+            except Exception:
+                pass
+        if source:
+            source_status[source["name"]]={"status":"error","checked_at":datetime.now(timezone.utc).isoformat(),"error":message}
+        return {"attempted":True,"reason":"source_error","source":source["name"] if source else None,"fetched":0,"persisted":False,"error":message}
+    finally:
+        if c is not None:
+            try: c.close()
+            except Exception: pass
+        try:
+            release_collection_lease(globals(), lease)
+        except Exception:
+            pass
 
 @app.get("/")
 def root(): return {"name":"DATARA","message":"From raw data to refined intelligence.","docs":"/docs","version":"0.2.0"}
@@ -195,30 +267,69 @@ def health():
             if conn is not None:
                 try: conn.close()
                 except Exception: pass
-    return {"status":"ok","name":"DATARA","records":db_records if db_connected and db_records is not None else len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"turso_env":{"database_url_present":url_present,"auth_token_present":token_present,"database_url_scheme":db_url_scheme},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error,"turso_error_message":db_error_message}
+    return {"status":"ok","name":"DATARA","records":db_records if db_connected and db_records is not None else len(records),"storage":"turso" if db_connected else "runtime-memory","durable_storage":db_connected,"turso_configured":url_present and token_present,"cron_secret_configured":bool(os.getenv("CRON_SECRET")),"turso_env":{"database_url_present":url_present,"auth_token_present":token_present,"database_url_scheme":db_url_scheme},"turso_connected":db_connected,"turso_record_count":db_records,"turso_error_type":db_error,"turso_error_message":db_error_message}
 @app.get("/api/sources")
 def sources(): return [{"name":s["name"],"url":s["url"],"category":s["category"],"status":source_status.get(s["name"],{"status":"not_checked"})} for s in FEEDS]
-def collect():
+def _save_collection_run(result):
+    conn = None
+    try:
+        conn = turso_connect()
+        ensure_turso_schema(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS datara_ingestion_state(
+          state_key TEXT PRIMARY KEY,state_value TEXT NOT NULL,updated_at TEXT NOT NULL)""")
+        conn.execute("""INSERT INTO datara_ingestion_state(state_key,state_value,updated_at)
+          VALUES('shared_last_run',?,?) ON CONFLICT(state_key) DO UPDATE SET
+          state_value=excluded.state_value,updated_at=excluded.updated_at""",
+          [json.dumps(result, ensure_ascii=False), datetime.now(timezone.utc).isoformat()])
+        conn.commit()
+    finally:
+        if conn is not None:
+            try: conn.close()
+            except Exception: pass
+
+
+def collect(trigger="authorized_request", scheduler_evidence=False):
     """Run a deliberately small scheduled batch to stay within serverless limits."""
-    wiki_result = collect_wikipedia_batch(globals(), limit=12)
-    source_result = collect_source_batch(globals(), limit=2)
-    fetched = int(source_result.get("fetched", 0))
-    added = int(source_result.get("added", 0))
-    persisted = bool(source_result.get("status") in ("healthy", "partial_error")
-                     and not source_result.get("errors")
-                     and wiki_result.get("persisted"))
-    return {
-        "fetched": fetched,
-        "added": added,
-        "updated": max(0, fetched - added),
-        "total": len(records),
-        "errors": source_result.get("errors", []),
-        "wikipedia": wiki_result,
-        "source_batch": source_result,
-        "collected_at": datetime.now(timezone.utc).isoformat(),
-        "storage": "turso" if turso_configured() else "runtime-memory",
-        "persisted": persisted
-    }
+    if not turso_configured():
+        return {"status":"error","reason":"durable_storage_not_configured","persisted":False,
+                "collected_at":datetime.now(timezone.utc).isoformat()}
+    lease = claim_collection_lease(globals())
+    if not lease:
+        return {"status":"skipped","reason":"collection_in_progress","persisted":False,
+                "collected_at":datetime.now(timezone.utc).isoformat()}
+    try:
+        wiki_result = collect_wikipedia_batch(globals(), limit=12)
+        source_result = collect_source_batch(globals(), limit=2)
+        fetched = int(source_result.get("fetched", 0))
+        added = int(source_result.get("added", 0))
+        errors = list(source_result.get("errors", []))
+        if wiki_result.get("error"):
+            errors.append({"source":"Wikipedia","error":wiki_result["error"]})
+        persisted = bool(source_result.get("status") == "healthy"
+                         and not errors and wiki_result.get("persisted"))
+        total_fetched = fetched + int(wiki_result.get("fetched", 0))
+        total_added = added + int(wiki_result.get("added", 0))
+        result = {
+            "status":"healthy" if persisted else "partial_error",
+            "trigger":trigger,
+            "scheduler_confirmed":bool(scheduler_evidence),
+            "started_at":datetime.now(timezone.utc).isoformat(),
+            "fetched": total_fetched,
+            "added": total_added,
+            "updated": max(0, total_fetched - total_added),
+            "total": len(records),
+            "errors": errors,
+            "wikipedia": wiki_result,
+            "source_batch": source_result,
+            "collected_at": datetime.now(timezone.utc).isoformat(),
+            "storage": "turso" if turso_configured() else "runtime-memory",
+            "persisted": persisted
+        }
+        _save_collection_run(result)
+        return result
+    finally:
+        try: release_collection_lease(globals(), lease)
+        except Exception: pass
 
 
 @app.post("/api/collect")
@@ -227,14 +338,17 @@ def manual_collect(authorization: str = Header(default="")):
     if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Unauthorized")
-    return collect()
+    return collect(trigger="authorized_manual_request")
 
 
 @app.get("/api/model/corpus")
 def model_corpus(
     authorization: str = Header(default=""),
     limit: int = Query(200, ge=1, le=200),
-    offset: int = Query(0, ge=0, le=10000000)
+    offset: int = Query(0, ge=0, le=10000000),
+    cursor: str | None = Query(default=None, max_length=200),
+    cursor_end: str = Query(default="", max_length=200),
+    snapshot_at: str = Query(default="", max_length=80)
 ):
     """Export paginated shared public knowledge for offline model training."""
     secret = os.getenv("CRON_SECRET", "")
@@ -247,15 +361,46 @@ def model_corpus(
     conn = None
     try:
         conn = turso_connect()
-        rows = conn.execute(
-            "SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json "
-            "FROM records ORDER BY collected_at DESC LIMIT ? OFFSET ?",
-            [limit, offset]
-        ).fetchall()
+        if cursor is not None:
+            try:
+                cursor_rowid = int(cursor or "0")
+            except ValueError as exc:
+                from fastapi import HTTPException
+                raise HTTPException(status_code=400, detail="Corpus cursor must be a non-negative integer.") from exc
+            if cursor_rowid < 0:
+                from fastapi import HTTPException
+                raise HTTPException(status_code=400, detail="Corpus cursor must be a non-negative integer.")
+            if not cursor_end:
+                cursor_end = str(conn.execute("SELECT COALESCE(MAX(rowid),0) FROM records").fetchone()[0])
+            try:
+                cursor_end_rowid = int(cursor_end)
+            except ValueError as exc:
+                from fastapi import HTTPException
+                raise HTTPException(status_code=400, detail="Corpus snapshot cursor is invalid.") from exc
+            if not snapshot_at:
+                snapshot_at = datetime.now(timezone.utc).isoformat()
+            rows = conn.execute(
+                "SELECT rowid,id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json "
+                "FROM records WHERE rowid>? AND rowid<=? ORDER BY rowid LIMIT ?",
+                [cursor_rowid, cursor_end_rowid, limit]
+            ).fetchall()
+            total = conn.execute(
+                "SELECT COUNT(*) FROM records WHERE rowid<=?",
+                [cursor_end_rowid]
+            ).fetchone()[0]
+        else:
+            rows = conn.execute(
+                "SELECT id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json "
+                "FROM records ORDER BY collected_at DESC LIMIT ? OFFSET ?",
+                [limit, offset]
+            ).fetchall()
+            total = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
         items = []
         for row in rows:
-            item = record_from_row(row)
+            item = record_from_row(row[1:] if cursor is not None else row)
             items.append({
+                "id": item.get("id", ""),
+                "content_hash": item.get("content_hash", ""),
                 "title": item.get("title", ""),
                 "text": item.get("summary", ""),
                 "source": item.get("source", ""),
@@ -264,9 +409,12 @@ def model_corpus(
                 "collected_at": item.get("collected_at", ""),
                 "tags": item.get("tags", [])
             })
-        total = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+        next_offset = offset + len(items) if cursor is None and offset + len(items) < total else None
+        next_cursor = str(rows[-1][0]) if cursor is not None and len(items) == limit else None
         return {"items": items, "total": total, "limit": limit, "offset": offset,
-                "next_offset": offset + len(items) if offset + len(items) < total else None}
+                "next_offset": next_offset, "next_cursor": next_cursor,
+                "cursor_end": cursor_end if cursor is not None else None,
+                "snapshot_at": snapshot_at if cursor is not None else None}
     finally:
         if conn is not None:
             try: conn.close()
@@ -492,17 +640,24 @@ def chat(body: ChatRequest):
 
 
 @app.get("/api/cron/collect")
-def scheduled_collect(authorization: str = Header(default="")):
+def scheduled_collect(request: FastAPIRequest, authorization: str = Header(default="")):
     secret = os.getenv("CRON_SECRET", "")
     if not secret or not hmac.compare_digest(authorization, "Bearer " + secret):
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Unauthorized")
-    return collect()
+    vercel_schedule = request.headers.get("x-vercel-cron-schedule", "").strip()
+    github_trigger = request.headers.get("x-datara-scheduler", "").strip().lower()
+    if vercel_schedule:
+        return collect(trigger="vercel_cron", scheduler_evidence=True)
+    if github_trigger == "github-actions":
+        return collect(trigger="github_actions_reported")
+    return collect(trigger="authorized_request")
 
 
 
 # Brain 2.0 shared intelligence routes; legacy endpoints remain unchanged.
 from api.brain import attach_shared_brain
 attach_shared_brain(app, globals())
-from api.knowledge import collect_wikipedia_batch, collect_source_batch, attach_knowledge_routes
+from api.knowledge import collect_wikipedia_batch, collect_source_batch, attach_knowledge_routes, _dedupe_records
+from api.knowledge import claim_collection_lease, claim_rate_limit, release_collection_lease
 attach_knowledge_routes(app, globals())
