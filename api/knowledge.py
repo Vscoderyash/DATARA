@@ -6,6 +6,7 @@ mirror. Each batch is resumable and deduplicated in the existing Turso records t
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
@@ -23,6 +24,8 @@ WIKI_CATEGORIES = [
     "Engineering", "Environment", "Philosophy", "World_War_II",
     "India", "Literature", "Education"
 ]
+
+_logger = logging.getLogger(__name__)
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
@@ -699,7 +702,8 @@ def attach_knowledge_routes(app, ns):
             except FileNotFoundError as exc:
                 raise HTTPException(503, f"The {body.model} model is not deployed yet.") from exc
             except Exception as exc:
-                raise HTTPException(503, "DATARA could not load the selected trained model.") from exc
+                _logger.exception("DATARA model load failed for %s", body.model)
+                raise HTTPException(503, f"DATARA could not load the selected trained model ({type(exc).__name__}).") from exc
             model_requested = True
 
         def resolve_answer():
