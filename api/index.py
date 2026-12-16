@@ -650,7 +650,7 @@ def scheduled_collect(request: FastAPIRequest, authorization: str = Header(defau
     if vercel_schedule:
         return collect(trigger="vercel_cron", scheduler_evidence=True)
     if github_trigger == "github-actions":
-        return collect(trigger="github_actions_reported")
+        return collect(trigger="github_actions", scheduler_evidence=True)
     return collect(trigger="authorized_request")
 
 

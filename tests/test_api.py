@@ -64,6 +64,13 @@ class ScheduledCollectorEvidenceTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"CRON_SECRET": "test-only-secret"})
     @patch("api.index.collect")
+    def test_github_schedule_header_is_recorded_as_scheduled(self, collect):
+        request = Request({"type":"http", "headers":[(b"x-datara-scheduler", b"github-actions")]})
+        scheduled_collect(request, authorization="Bearer test-only-secret")
+        collect.assert_called_once_with(trigger="github_actions", scheduler_evidence=True)
+
+    @patch.dict(os.environ, {"CRON_SECRET": "test-only-secret"})
+    @patch("api.index.collect")
     def test_authorized_manual_request_is_not_mislabeled_as_scheduled(self, collect):
         request = Request({"type":"http", "headers":[]})
         scheduled_collect(request, authorization="Bearer test-only-secret")
@@ -126,6 +133,50 @@ class CorpusCursorTests(unittest.TestCase):
             model_corpus(authorization="Bearer test-only-secret", limit=200, offset=0,
                          cursor="not-an-integer", cursor_end="", snapshot_at="")
         self.assertEqual(caught.exception.status_code, 400)
+
+
+class AuthenticatedBrainCorpusTests(unittest.TestCase):
+    def setUp(self):
+        self.database_uri = "file:datara-brain-export-test?mode=memory&cache=shared"
+        self.keeper = sqlite3.connect(self.database_uri, uri=True)
+        self.keeper.execute("""CREATE TABLE records(
+          id TEXT PRIMARY KEY,title TEXT,summary TEXT,url TEXT,source TEXT,category TEXT,
+          published TEXT,collected_at TEXT,quality_score INTEGER,content_hash TEXT,tags_json TEXT)""")
+        for index, source in enumerate(("Wikipedia", "News", "Wikipedia")):
+            self.keeper.execute("INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?)", [
+                f"export-{index}", f"Export {index}", "A source-attributed summary longer than eighty characters. " * 2,
+                f"https://en.wikipedia.org/wiki/Export_{index}", source, "Science", "",
+                "2026-12-16T00:00:00+00:00", 85, f"hash-{index}", "[]",
+            ])
+        self.keeper.commit()
+        self.endpoint = next(route.endpoint for route in shared_app.routes
+                             if getattr(route, "path", None) == "/api/brain/corpus")
+
+    def tearDown(self):
+        self.keeper.close()
+
+    @patch("api.personal.user_from_header", return_value="test-user")
+    @patch("api.knowledge.claim_rate_limit", return_value=True)
+    @patch("api.index.turso_connect")
+    def test_export_authenticates_and_pages_only_requested_source(self, connect, rate_limit, authenticate):
+        connect.side_effect = lambda: sqlite3.connect(self.database_uri, uri=True)
+        first = self.endpoint(authorization="Bearer dtr_test", limit=1, cursor="0",
+                              cursor_end="", snapshot_at="", source="Wikipedia")
+        second = self.endpoint(authorization="Bearer dtr_test", limit=1, cursor=first["next_cursor"],
+                               cursor_end=first["cursor_end"], snapshot_at=first["snapshot_at"],
+                               source="Wikipedia")
+        self.assertEqual(first["total"], 2)
+        self.assertEqual(first["items"][0]["source"], "Wikipedia")
+        self.assertEqual(second["items"][0]["source"], "Wikipedia")
+        self.assertNotEqual(first["items"][0]["id"], second["items"][0]["id"])
+        self.assertEqual(rate_limit.call_count, 2)
+        self.assertTrue(authenticate.called)
+
+    @patch("api.personal.user_from_header", side_effect=HTTPException(401, "Invalid DATARA API key"))
+    def test_export_rejects_missing_or_invalid_datara_key(self, authenticate):
+        with self.assertRaises(HTTPException) as caught:
+            self.endpoint(authorization="", limit=10, cursor="0", cursor_end="", snapshot_at="", source="Wikipedia")
+        self.assertEqual(caught.exception.status_code, 401)
 
 
 class PersonalCollectionCountTests(unittest.TestCase):

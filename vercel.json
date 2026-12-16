@@ -14,6 +14,11 @@
       "use": "@vercel/static"
     }
   ],
+  "functions": {
+    "api/index.py": {
+      "includeFiles": ["models/**"]
+    }
+  },
   "routes": [
     {
       "src": "/api/personal/(.*)",

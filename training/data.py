@@ -32,9 +32,10 @@ def normalize_corpus(rows):
             unusable += 1
             continue
         identity = _clean_text(item.get("id"))
-        content_hash = _clean_text(item.get("content_hash")) or hashlib.sha256(
-            (title + text).encode("utf-8")
-        ).hexdigest()
+        # Recompute a normalized fingerprint instead of trusting upstream hashes.
+        # This catches duplicates that differ only in case, whitespace, or markup.
+        canonical = re.sub(r"[^\w]+", " ", (title + " " + text).casefold(), flags=re.UNICODE)
+        content_hash = hashlib.sha256(" ".join(canonical.split()).encode("utf-8")).hexdigest()
         if (identity and identity in seen_ids) or content_hash in seen_hashes:
             duplicates += 1
             continue
@@ -53,6 +54,7 @@ def normalize_corpus(rows):
             "url": url,
             "category": _clean_text(item.get("category")),
             "collected_at": _clean_text(item.get("collected_at")),
+            "quality_score": int(item.get("quality_score") or 0),
             "tags": [_clean_text(tag) for tag in tags if _clean_text(tag)],
         })
     return kept, {"received": len(rows), "kept": len(kept), "filtered_unusable": unusable,

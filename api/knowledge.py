@@ -402,9 +402,13 @@ def ingestion_status(ns):
         c.close()
 
 def attach_knowledge_routes(app, ns):
-    from fastapi import Header, HTTPException
+    from fastapi import Header, HTTPException, Query
     from fastapi.responses import StreamingResponse
-    from pydantic import BaseModel
+    from pydantic import BaseModel, Field
+    from pathlib import Path
+
+    project_root = Path(__file__).resolve().parent.parent
+    model_root = project_root / "models"
 
     @app.get("/api/ingestion/status")
     def get_ingestion_status():
@@ -472,29 +476,145 @@ def attach_knowledge_routes(app, ns):
         finally:
             release_collection_lease(ns, lease)
 
+    @app.get("/api/brain/corpus")
+    def export_brain_corpus(
+        authorization: str = Header(default=""),
+        limit: int = Query(200, ge=1, le=200),
+        cursor: str = Query("0", max_length=24),
+        cursor_end: str = Query("", max_length=24),
+        snapshot_at: str = Query("", max_length=80),
+        source: str = Query("", max_length=80),
+    ):
+        """Export bounded, authenticated pages of the already-public Brain records."""
+        from api.personal import user_from_header
+        user_id = user_from_header(authorization)
+        export_key = "corpus_api_" + hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:32]
+        try:
+            if not claim_rate_limit(ns, export_key, 1):
+                raise HTTPException(429, "Wait one second before requesting the next corpus page.",
+                                    headers={"Retry-After": "1"})
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "DATARA could not enforce the corpus export rate limit.") from exc
+        try:
+            after = int(cursor or "0")
+            if after < 0:
+                raise ValueError("negative cursor")
+            conn = ns["turso_connect"]()
+        except ValueError as exc:
+            raise HTTPException(400, "The corpus cursor must be a non-negative integer.") from exc
+        except Exception as exc:
+            raise HTTPException(503, "The shared DATARA Brain is unavailable.") from exc
+        try:
+            if cursor_end:
+                try:
+                    end = int(cursor_end)
+                    if end < 0:
+                        raise ValueError
+                except ValueError as exc:
+                    raise HTTPException(400, "The corpus snapshot cursor is invalid.") from exc
+            else:
+                end = int(conn.execute("SELECT COALESCE(MAX(rowid),0) FROM records").fetchone()[0])
+            if source.strip():
+                total = int(conn.execute(
+                    "SELECT COUNT(*) FROM records WHERE rowid<=? AND lower(source)=?",
+                    [end, source.strip().lower()],
+                ).fetchone()[0])
+                rows = conn.execute(
+                    "SELECT rowid,id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json "
+                    "FROM records WHERE rowid>? AND rowid<=? AND lower(source)=? ORDER BY rowid LIMIT ?",
+                    [after, end, source.strip().lower(), limit],
+                ).fetchall()
+            else:
+                total = int(conn.execute("SELECT COUNT(*) FROM records WHERE rowid<=?", [end]).fetchone()[0])
+                rows = conn.execute(
+                    "SELECT rowid,id,title,summary,url,source,category,published,collected_at,quality_score,content_hash,tags_json "
+                    "FROM records WHERE rowid>? AND rowid<=? ORDER BY rowid LIMIT ?",
+                    [after, end, limit],
+                ).fetchall()
+            items = []
+            for row in rows:
+                item = ns["record_from_row"](row[1:])
+                items.append({
+                    "id": item.get("id", ""), "content_hash": item.get("content_hash", ""),
+                    "title": item.get("title", ""), "text": item.get("summary", ""),
+                    "source": item.get("source", ""), "url": item.get("url", ""),
+                    "category": item.get("category", ""), "collected_at": item.get("collected_at", ""),
+                    "quality_score": item.get("quality_score", 0), "tags": item.get("tags", []),
+                })
+            next_cursor = str(rows[-1][0]) if len(rows) == limit else None
+            return {
+                "items": items, "total": total, "limit": limit,
+                "next_cursor": next_cursor, "cursor_end": str(end),
+                "snapshot_at": snapshot_at or _now(), "source": source.strip() or None,
+            }
+        finally:
+            conn.close()
+
     @app.get("/mcp/v1/models")
     @app.get("/v1/models")
     def datara_models():
-        return {"object":"list","data":[{"id":"datara-brain","object":"model","owned_by":"datara"}]}
+        data = [{"id": "datara-brain", "object": "model", "owned_by": "datara",
+                 "description": "Retrieval-only access to the shared DATARA Brain."}]
+        for name in ("datara-100k", "datara-500k", "datara-1m"):
+            manifest_file = model_root / name / "manifest.json"
+            checkpoint_file = model_root / name / "model.pt"
+            tokenizer_file = model_root / name / "tokenizer.json"
+            if not (manifest_file.is_file() and checkpoint_file.is_file() and tokenizer_file.is_file()):
+                continue
+            try:
+                manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+                if manifest.get("id") != name or manifest.get("status") != "trained":
+                    continue
+                data.append({
+                    "id": name, "object": "model", "owned_by": "datara",
+                    "parameter_count": manifest.get("parameter_count"),
+                    "created_at": manifest.get("created_at"),
+                    "training": manifest.get("training", {}),
+                })
+            except (OSError, ValueError):
+                continue
+        return {"object": "list", "data": data}
 
     class RetrievalMessage(BaseModel):
-        role: str
-        content: str
+        role: str = Field(max_length=24)
+        content: str = Field(max_length=8000)
 
     class RetrievalRequest(BaseModel):
-        model: str = "datara-brain"
-        messages: list[RetrievalMessage]
-        max_tokens: int = 4000
-        temperature: float = 0
+        model: str = "datara-1m"
+        messages: list[RetrievalMessage] = Field(min_length=1, max_length=50)
+        max_tokens: int = Field(default=96, ge=1, le=128)
+        temperature: float = Field(default=0.2, ge=0, le=1.5)
         stream: bool = False
 
     @app.post("/mcp/v1/chat/completions")
     @app.post("/v1/chat/completions")
-    def retrieval_chat(body: RetrievalRequest):
-        # OpenAI-compatible retrieval bridge: returns sourced context, not model-generated prose.
+    def retrieval_chat(body: RetrievalRequest, authorization: str = Header(default="")):
+        # Keys created in DATARA's Connect page authorize shared Brain inference.
+        from api.personal import user_from_header
+        try:
+            user_id = user_from_header(authorization)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "DATARA key validation is temporarily unavailable.") from exc
+        key_state = "chat_api_" + hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:32]
+        try:
+            if not claim_rate_limit(ns, key_state, 1):
+                raise HTTPException(429, "This DATARA key is sending requests too quickly. Retry in one second.",
+                                    headers={"Retry-After": "1"})
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "DATARA could not enforce the API key rate limit.") from exc
+
         query = next((m.content for m in reversed(body.messages) if m.role == "user"), "").strip()
         if not query:
             raise HTTPException(400, "A user message is required.")
+        allowed_models = {"datara-brain", "datara-100k", "datara-500k", "datara-1m"}
+        if body.model not in allowed_models:
+            raise HTTPException(404, "Unknown DATARA model. Request GET /v1/models for the available model IDs.")
         query_terms = sorted(expand_concepts(brain_terms(query))[0])
         candidates = ns["search_database"](query_terms, limit=150)
         if candidates is None:
@@ -502,26 +622,94 @@ def attach_knowledge_routes(app, ns):
         ranked = rank_records(query, candidates or [], limit=12)
         if not ranked:
             ranked = rank_records(query, ns["load_records"](limit=200), limit=12)
-        context = []
-        for i, item in enumerate(ranked[:12], 1):
-            context.append(f"[{i}] {item.get('title','')}\n{item.get('summary','')}\nSource: {item.get('url','')}")
-        answer = ("DATARA retrieved knowledge (use as evidence; verify the linked sources):\n\n" +
-                  "\n\n".join(context)) if context else "DATARA found no matching records in its current indexed knowledge. The model should answer from its own knowledge or request live search."
+        selected = ranked[:3]
+        sources = [{"index": i, "title": item.get("title", ""), "source": item.get("source", ""),
+                    "url": item.get("url", ""), "category": item.get("category", "")}
+                   for i, item in enumerate(selected, 1)]
+        if not selected:
+            answer = "DATARA's Brain has no matching source records for this question yet. Try a topic from the current indexed dataset or collect more data."
+            generated = False
+        elif body.model == "datara-brain":
+            context = [f"[{i}] {item.get('title','')} — {item.get('summary','')}"
+                       for i, item in enumerate(selected, 1)]
+            answer = "DATARA Brain retrieved these source records:\n\n" + "\n\n".join(context)
+            generated = False
+        else:
+            evidence = "\n".join(
+                f"[{i}] {item.get('title','')}: {str(item.get('summary',''))[:220]}"
+                for i, item in enumerate(selected, 1)
+            )
+            history = "\n".join(
+                ("User: " if message.role == "user" else "Assistant: ") + message.content[:300]
+                for message in body.messages[-4:]
+                if message.role in ("user", "assistant")
+            )
+            prompt = (
+                "Answer as DATARA, using only the supplied Brain evidence. Be concise. "
+                "If evidence does not support an answer, say what is missing.\n"
+                f"Brain evidence:\n{evidence}\nConversation:\n{history}\nAssistant:"
+            )
+            try:
+                from training.inference import generate_stream, load_model
+                load_model(body.model)
+            except FileNotFoundError as exc:
+                raise HTTPException(503, f"The {body.model} model is not deployed yet.") from exc
+            except Exception as exc:
+                raise HTTPException(503, "DATARA could not load the selected trained model.") from exc
+            answer = None
+            generated = True
+
+        def append_sources(text):
+            if not sources:
+                return text
+            footer = "\n\nSources:\n" + "\n".join(
+                f"[{item['index']}] {item['title']} — {item['url']}" for item in sources
+            )
+            return (text.strip() + footer) if text and text.strip() else footer.strip()
+
         now = int(time.time())
         completion_id = "chatcmpl-datara-" + str(now)
         if body.stream:
             def stream_chunks():
-                first = {"id":completion_id,"object":"chat.completion.chunk","created":now,
-                  "model":"datara-brain","choices":[{"index":0,
-                  "delta":{"role":"assistant","content":answer},"finish_reason":None}]}
+                yield "data: " + json.dumps({"id": completion_id, "object": "chat.completion.chunk",
+                    "created": now, "model": body.model,
+                    "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}]},
+                    separators=(",", ":")) + "\n\n"
+                if generated:
+                    pieces = generate_stream(body.model, prompt, body.max_tokens, body.temperature)
+                    for piece in pieces:
+                        if piece:
+                            chunk = {"id": completion_id, "object": "chat.completion.chunk", "created": now,
+                                     "model": body.model, "choices": [{"index": 0,
+                                     "delta": {"content": piece}, "finish_reason": None}]}
+                            yield "data: " + json.dumps(chunk, ensure_ascii=False, separators=(",", ":")) + "\n\n"
+                    final_text = append_sources("")
+                else:
+                    final_text = append_sources(answer)
+                if final_text:
+                    chunk = {"id": completion_id, "object": "chat.completion.chunk", "created": now,
+                             "model": body.model, "choices": [{"index": 0,
+                             "delta": {"content": final_text}, "finish_reason": None}]}
+                    yield "data: " + json.dumps(chunk, ensure_ascii=False, separators=(",", ":")) + "\n\n"
                 final = {"id":completion_id,"object":"chat.completion.chunk","created":now,
-                  "model":"datara-brain","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
-                yield "data: " + json.dumps(first, separators=(",",":")) + "\n\n"
+                  "model":body.model,"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
                 yield "data: " + json.dumps(final, separators=(",",":")) + "\n\n"
                 yield "data: [DONE]\n\n"
             return StreamingResponse(stream_chunks(), media_type="text/event-stream",
               headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
+        if generated:
+            from training.inference import generate_text
+            answer = generate_text(body.model, prompt, body.max_tokens, body.temperature).strip()
+            if not answer:
+                answer = "The DATARA Brain found related records, but this compact model did not produce a reliable answer. Review the linked evidence below."
+        answer = append_sources(answer)
+        try:
+            from training.inference import load_model
+            parameters = load_model(body.model)[2].get("parameter_count") if generated else None
+        except Exception:
+            parameters = None
         return {"id":completion_id,"object":"chat.completion","created":now,
-          "model":"datara-brain","choices":[{"index":0,"message":{"role":"assistant","content":answer},
+          "model":body.model,"choices":[{"index":0,"message":{"role":"assistant","content":answer},
           "finish_reason":"stop"}],"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0},
-          "datara":{"retrieval_only":True,"matches":len(ranked),"sources":[x.get("url") for x in ranked[:12]]}}
+          "datara":{"retrieval_only":not generated,"matches":len(ranked),"sources":sources,
+                    "parameter_count":parameters}}
