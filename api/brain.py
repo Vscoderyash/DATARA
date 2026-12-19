@@ -35,10 +35,14 @@ def expand_concepts(query_terms):
     expanded = set(query_terms)
     phrases = set()
     for group in CONCEPT_GROUPS:
-        group_terms = set()
+        matched_phrase = False
         for phrase in group:
-            group_terms.update(terms(phrase))
-        if query_terms & group_terms:
+            phrase_terms = terms(phrase)
+            if phrase_terms and phrase_terms <= query_terms:
+                matched_phrase = True
+        # Match an actual alias or phrase, not a shared generic word such as
+        # "energy" in a query about renewable energy.
+        if matched_phrase:
             for phrase in group:
                 phrase_terms = terms(phrase)
                 expanded.update(phrase_terms)

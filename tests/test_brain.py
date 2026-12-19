@@ -1,5 +1,6 @@
 import unittest
-from api.brain import rank_records, terms
+from api.brain import expand_concepts, rank_records, terms
+from api.knowledge import _chat_retrieval_query
 
 
 class BrainRankingTests(unittest.TestCase):
@@ -32,6 +33,18 @@ class BrainRankingTests(unittest.TestCase):
         self.assertEqual(result[0]["id"], "a")
         self.assertTrue(result[0]["concept_match_terms"])
         self.assertTrue(result[0]["direct_match_terms"] == [])
+
+    def test_single_generic_word_does_not_expand_unrelated_concepts(self):
+        expanded, _ = expand_concepts({"renewable", "energy"})
+        self.assertNotIn("power", expanded)
+        self.assertNotIn("solar", expanded)
+
+    def test_chat_framing_is_removed_before_brain_search(self):
+        query, expanded = _chat_retrieval_query(
+            "What does DATARA know about renewable energy? Give a concise answer based on its retrieved knowledge."
+        )
+        self.assertEqual(set(query.split()), {"renewable", "energy"})
+        self.assertNotIn("power", expanded)
 
     def test_vector_similarity_is_returned_and_bounded(self):
         rows = [

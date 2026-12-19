@@ -39,6 +39,18 @@ _MODEL_STOP_WORDS = {
     "where", "which", "while", "with", "would", "your", "according", "datara", "brain",
 }
 
+_CHAT_QUERY_META_TERMS = {
+    "according", "answer", "based", "brain", "concise", "datara", "evidence", "information",
+    "its", "know", "knowledge", "related", "relevant", "response", "retrieved", "source",
+    "sources", "using",
+}
+
+
+def _chat_retrieval_query(query):
+    """Remove chat framing before searching so it cannot outrank the user's topic."""
+    core_terms = brain_terms(query) - _CHAT_QUERY_META_TERMS
+    return " ".join(sorted(core_terms)), sorted(expand_concepts(core_terms)[0])
+
 
 def _model_draft_is_grounded(draft, evidence):
     """Reject short, repetitive, or evidence-free output from these tiny models."""
@@ -662,13 +674,13 @@ def attach_knowledge_routes(app, ns):
         allowed_models = {"datara-brain", "datara-100k", "datara-500k", "datara-1m"}
         if body.model not in allowed_models:
             raise HTTPException(404, "Unknown DATARA model. Request GET /v1/models for the available model IDs.")
-        query_terms = sorted(expand_concepts(brain_terms(query))[0])
-        candidates = ns["search_database"](query_terms, limit=150)
+        retrieval_query, query_terms = _chat_retrieval_query(query)
+        candidates = ns["search_database"](query_terms, limit=500)
         if candidates is None:
             candidates = list(ns["records"].values())
-        ranked = rank_records(query, candidates or [], limit=12)
+        ranked = rank_records(retrieval_query, candidates or [], limit=12)
         if not ranked:
-            ranked = rank_records(query, ns["load_records"](limit=200), limit=12)
+            ranked = rank_records(retrieval_query, ns["load_records"](limit=200), limit=12)
         selected = ranked[:3]
         sources = [{"index": i, "title": item.get("title", ""), "source": item.get("source", ""),
                     "url": item.get("url", ""), "category": item.get("category", "")}
