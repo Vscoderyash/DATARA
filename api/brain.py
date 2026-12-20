@@ -78,6 +78,38 @@ def _cosine(left, right):
     return dot / (a * b) if a and b else 0.0
 
 
+def select_diverse_records(ranked, limit=3):
+    """Prefer relevant records that add information beyond already selected excerpts."""
+    remaining = list(ranked)
+    if not remaining or limit <= 0:
+        return []
+    scale = max(1.0, max(float(row.get("brain_score") or 0) for row in remaining))
+
+    def signature(row):
+        return terms(row.get("title", "")) | terms(str(row.get("summary", ""))[:400])
+
+    def similarity(left, right):
+        a, b = signature(left), signature(right)
+        return len(a & b) / len(a | b) if a or b else 0.0
+
+    selected = []
+    while remaining and len(selected) < min(limit, 20):
+        def value(row):
+            redundancy = max((similarity(row, other) for other in selected), default=0.0)
+            same_source = bool(row.get("source")) and any(
+                row.get("source") == other.get("source") for other in selected
+            )
+            return float(row.get("brain_score") or 0) / scale - 0.30 * redundancy - 0.05 * same_source
+
+        best = max(remaining, key=value)
+        remaining.remove(best)
+        if any((best.get("url") and best.get("url") == other.get("url")) or
+               (best.get("id") and best.get("id") == other.get("id")) for other in selected):
+            continue
+        selected.append(best)
+    return selected
+
+
 def rank_records(query, records, feedback=None, limit=10):
     """Hybrid lexical/concept-alias IDF ranking with field weights, freshness and feedback."""
     wanted = terms(query)

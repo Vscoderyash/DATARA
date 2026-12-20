@@ -38,6 +38,8 @@ const response = await fetch("https://datara-xi.vercel.app/v1/chat/completions",
 
 The compact models use their trained DATARA weights with retrieved Brain records. DATARA checks each draft for repetition and overlap with the evidence; when a draft is not grounded, the response uses readable Brain excerpts and reports `datara.generation_fallback`. Responses carry source links. These models are small experiments, not foundation-model replacements. `datara-brain` is retrieval-only and returns sourced records without generated prose. The chat API accepts up to 128 output tokens and limits each key to one request per second. It does not forward messages to an outside AI provider.
 
+Chat retrieval uses recent user messages to resolve explicit follow-ups such as “How does it work?” Include the preceding messages in `messages` to enable this. Retrieved excerpts are ranked for relevance and selected to reduce repeated information across sources. A new topic without a follow-up reference is searched independently.
+
 Keys are created by `POST /api/personal/register`. Only SHA-256 hashes are stored. The raw key is shown once; rotate it with `POST /api/personal/rotate-key` or revoke it with `POST /api/personal/revoke-key`. The same key authorizes the shared chat endpoint and that account's separate private collection features. Keep it in your server's environment, not public browser code.
 
 ## Available DATARA models

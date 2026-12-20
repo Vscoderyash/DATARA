@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from api.brain import rank_records, terms as brain_terms, expand_concepts
+from api.brain import rank_records, select_diverse_records, terms as brain_terms, expand_concepts
 from api.collection import fetch_bytes
 from api.personal import SOURCES as SOURCE_DIRECTORY
 
@@ -46,10 +46,34 @@ _CHAT_QUERY_META_TERMS = {
 }
 
 
-def _chat_retrieval_query(query):
-    """Remove chat framing before searching so it cannot outrank the user's topic."""
-    core_terms = brain_terms(query) - _CHAT_QUERY_META_TERMS
-    return " ".join(sorted(core_terms)), sorted(expand_concepts(core_terms)[0])
+_FOLLOWUP = re.compile(
+    r"\b(?:it|its|they|their|them|those|these)\b|"
+    r"\b(?:tell me more|go on|continue)\b", re.I
+)
+
+
+def _chat_retrieval_query(query, messages=()):
+    """Use recent user topics for explicit follow-ups while keeping new topics independent."""
+    def ordered_terms(text):
+        allowed = brain_terms(text) - _CHAT_QUERY_META_TERMS
+        return list(dict.fromkeys(w for w in re.findall(r"[a-z0-9]+", text.lower()) if w in allowed))
+
+    words = ordered_terms(query)
+    if _FOLLOWUP.search(query):
+        words = [word for word in words if word not in {
+            "it", "its", "they", "their", "them", "those", "these", "more", "go", "continue"
+        }]
+        for message in reversed(list(messages)[-6:]):
+            role = message.get("role") if isinstance(message, dict) else message.role
+            content = message.get("content", "") if isinstance(message, dict) else message.content
+            if role != "user" or content.strip() == query.strip() or _FOLLOWUP.search(content):
+                continue
+            previous = ordered_terms(content)
+            if previous:
+                words = list(dict.fromkeys(previous[:8] + words))
+                break
+    core_terms = set(words)
+    return " ".join(words), sorted(expand_concepts(core_terms)[0])
 
 
 def _model_draft_is_grounded(draft, evidence):
@@ -674,14 +698,14 @@ def attach_knowledge_routes(app, ns):
         allowed_models = {"datara-brain", "datara-100k", "datara-500k", "datara-1m"}
         if body.model not in allowed_models:
             raise HTTPException(404, "Unknown DATARA model. Request GET /v1/models for the available model IDs.")
-        retrieval_query, query_terms = _chat_retrieval_query(query)
+        retrieval_query, query_terms = _chat_retrieval_query(query, body.messages)
         candidates = ns["search_database"](query_terms, limit=500)
         if candidates is None:
             candidates = list(ns["records"].values())
         ranked = rank_records(retrieval_query, candidates or [], limit=12)
         if not ranked:
             ranked = rank_records(retrieval_query, ns["load_records"](limit=200), limit=12)
-        selected = ranked[:3]
+        selected = select_diverse_records(ranked, limit=3)
         sources = [{"index": i, "title": item.get("title", ""), "source": item.get("source", ""),
                     "url": item.get("url", ""), "category": item.get("category", "")}
                    for i, item in enumerate(selected, 1)]
