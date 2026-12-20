@@ -1,0 +1,9 @@
+{
+  "records": 81883,
+  "source": "Stanford SQuAD 1.1 training split",
+  "source_url": "https://rajpurkar.github.io/SQuAD-explorer/",
+  "license": "CC BY-SA 4.0",
+  "source_sha256": "3527663986b8295af4f7fcdff1ba1ff3f72d07d61a20f487cb238a6ef92fd955",
+  "index_sha256": "2e957ebc484acf8b0df3342ac7e1eba78bf1e3ef2173b5141d3adcf0a097cdda",
+  "changes": "Deduplicated questions; extracted answer-containing sentences with Wikipedia attribution."
+}

@@ -36,9 +36,11 @@ const response = await fetch("https://datara-xi.vercel.app/v1/chat/completions",
 });
 ```
 
-The compact models use their trained DATARA weights with retrieved Brain records. DATARA checks each draft for repetition and overlap with the evidence; when a draft is not grounded, the response uses readable Brain excerpts and reports `datara.generation_fallback`. Responses carry source links. These models are small experiments, not foundation-model replacements. `datara-brain` is retrieval-only and returns sourced records without generated prose. The chat API accepts up to 128 output tokens and limits each key to one request per second. It does not forward messages to an outside AI provider.
+The compact models select an answer span from retrieved evidence and return its surrounding source sentence. Responses identify this as `datara.answer_mode: extractive_qa`; they are not freely generated prose. When no usable span is available the API returns a source excerpt. Responses carry source links. These models need evidence and are not general-purpose assistants. `datara-brain` returns retrieved records without a model. The chat API limits each key to one request per second. It does not forward messages to an outside AI provider.
 
 Chat retrieval uses recent user messages to resolve explicit follow-ups such as “How does it work?” Include the preceding messages in `messages` to enable this. Retrieved excerpts are ranked for relevance and selected to reduce repeated information across sources. A new topic without a follow-up reference is searched independently.
+
+The chat also searches an attributed index of Stanford SQuAD 1.1 training questions and Wikipedia answer sentences. It uses close question matches and exact article titles, with links to the source article. Simple arithmetic and percentages are calculated directly. The index broadens factual coverage; it does not make the compact models general-purpose assistants. See [SQuAD](https://rajpurkar.github.io/SQuAD-explorer/) and [training instructions](training/README.md).
 
 Keys are created by `POST /api/personal/register`. Only SHA-256 hashes are stored. The raw key is shown once; rotate it with `POST /api/personal/rotate-key` or revoke it with `POST /api/personal/revoke-key`. The same key authorizes the shared chat endpoint and that account's separate private collection features. Keep it in your server's environment, not public browser code.
 
@@ -46,9 +48,9 @@ Keys are created by `POST /api/personal/register`. Only SHA-256 hashes are store
 
 | Model ID | Trainable parameters | Behavior |
 |---|---:|---|
-| `datara-100k` | 101,248 | Compact generated response with Brain retrieval |
-| `datara-500k` | 500,000 | Compact generated response with Brain retrieval |
-| `datara-1m` | 1,000,000 | Largest current DATARA model with Brain retrieval |
+| `datara-100k` | 101,282 | Extractive question answering |
+| `datara-500k` | 500,082 | Extractive question answering |
+| `datara-1m` | 1,000,130 | Extractive question answering |
 | `datara-brain` | Retrieval service | Returns retrieved source records without model generation |
 
 Model IDs appear in `GET /v1/models` only when NumPy inference weights (or their verified parts), tokenizer, and training manifest are present in the deployment. Training uses PyTorch locally; the deployed API runs the same compact models with NumPy, keeping the serverless package small. Each trained model folder includes its weights, tokenizer, configuration, training/validation counts, loss, and digests. The corpus and intermediate training data stay local and are not committed.
@@ -70,17 +72,18 @@ Each scheduled shared run collects one bounded Wikipedia category batch and a sm
 
 ## Training the current models
 
-Training reads a fixed paginated snapshot from `GET /api/brain/corpus` using a DATARA key, then filters out content whose training terms have not been verified. The current training script uses source-attributed English Wikipedia extracts, keeps article URLs in a provenance manifest, normalizes text, removes duplicate IDs and near-exact content, and separates training and validation records. Other Brain sources remain available for retrieval while their reuse terms are unverified.
+The current readers train on Stanford SQuAD 1.1 questions and Wikipedia passages, with a separate official development split. The attributed retrieval index contains training questions only. See [training instructions](training/README.md) for data preparation and training.
 
 From the repository root:
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r requirements-training.txt
-$env:DATARA_API_KEY = "YOUR_DATARA_API_KEY"
-.venv\Scripts\python.exe training/train_sizes.py --fetch
+.venv\Scripts\python.exe -m training.build_qa_index
+.venv\Scripts\python.exe -m training.train_spans
+.venv\Scripts\python.exe -m training.promote_spans
 ```
 
-By default the script trains all three configured sizes on CPU or an available CUDA GPU. To run a shorter experiment, pass `--steps 100`; to train one size, pass `--model datara-100k`, `--model datara-500k`, or `--model datara-1m`. The script records the dataset digest, source and category counts, filtering totals, training/validation counts, measured losses, parameter count, and checkpoint hash. Training records the per-page attribution list at `models/ATTRIBUTION.md`.
+Download the official SQuAD files as described in the training instructions first. The trainer records validation loss, span exact match and token F1, parameter counts, and checkpoint digests. Training attribution is described in `models/ATTRIBUTION.md`.
 
 The production model API serves the checkpoint files from `models/`. The `models/` folder is intentionally part of the deployment so model discovery reports only weights that are actually available. The raw corpus and run logs remain in ignored `training/artifacts/`.
 

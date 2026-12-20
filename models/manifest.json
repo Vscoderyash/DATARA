@@ -1,21 +1,25 @@
 {
-  "created_at": "2026-12-16T13:01:38.432142+00:00",
-  "corpus_sha256": "f65208c5a203d64dfd7d25f14ec989d750e5a2ffcf02300c72dd52d7b81df5cc",
   "models": [
     {
       "id": "datara-100k",
-      "parameter_count": 101248,
-      "validation_loss": 5.239956
+      "parameter_count": 101282,
+      "architecture": "extractive_qa",
+      "validation_loss": 4.321457743644714,
+      "span_token_f1": 0.14418538846478812
     },
     {
       "id": "datara-500k",
-      "parameter_count": 500000,
-      "validation_loss": 6.330342
+      "parameter_count": 500082,
+      "architecture": "extractive_qa",
+      "validation_loss": 4.662565901875496,
+      "span_token_f1": 0.09811709363155761
     },
     {
       "id": "datara-1m",
-      "parameter_count": 1000000,
-      "validation_loss": 6.502039
+      "parameter_count": 1000130,
+      "architecture": "extractive_qa",
+      "validation_loss": 4.655732050538063,
+      "span_token_f1": 0.07799390158976943
     }
   ]
 }

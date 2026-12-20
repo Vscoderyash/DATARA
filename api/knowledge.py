@@ -15,6 +15,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from api.brain import rank_records, select_diverse_records, terms as brain_terms, expand_concepts
 from api.collection import fetch_bytes
+from api.qa_retrieval import match_question
+from api.basic_math import answer_arithmetic
 from api.personal import SOURCES as SOURCE_DIRECTORY
 
 WIKI_CATEGORIES = [
@@ -96,13 +98,21 @@ def _model_draft_is_grounded(draft, evidence):
     return True
 
 
-def _extractive_brain_answer(items):
+def _extractive_brain_answer(items, query=""):
     """Return readable sourced excerpts when a compact model draft is not grounded."""
+    if items and items[0].get("question_match"):
+        return f"[1] {items[0].get('summary', '').strip()}"
+    wanted = set(expand_concepts(brain_terms(query))[0]) if query else set()
     lines = []
     for index, item in enumerate(items[:2], 1):
         summary = str(item.get("summary", "")).strip()
         sentences = re.split(r"(?<=[.!?])\s+", summary)
-        excerpt = " ".join(sentences[:2]).strip()[:320]
+        if wanted and sentences:
+            ordered = sorted(enumerate(sentences), key=lambda pair: (
+                len(wanted & brain_terms(pair[1])) / max(1, len(brain_terms(pair[1]))) ** 0.5,
+                -pair[0]), reverse=True)
+            sentences = [sentence for _, sentence in ordered]
+        excerpt = " ".join(sentences[:1 if wanted else 2]).strip()[:320]
         if excerpt:
             lines.append(f"[{index}] {item.get('title', 'DATARA Brain record')}: {excerpt}")
     return "DATARA found related Brain records. The compact model could not produce a grounded reply, so these source excerpts are provided instead:\n\n" + "\n\n".join(lines)
@@ -699,19 +709,27 @@ def attach_knowledge_routes(app, ns):
         if body.model not in allowed_models:
             raise HTTPException(404, "Unknown DATARA model. Request GET /v1/models for the available model IDs.")
         retrieval_query, query_terms = _chat_retrieval_query(query, body.messages)
-        candidates = ns["search_database"](query_terms, limit=500)
+        calculation = answer_arithmetic(query)
+        candidates = [] if calculation is not None else ns["search_database"](query_terms, limit=500)
         if candidates is None:
             candidates = list(ns["records"].values())
         ranked = rank_records(retrieval_query, candidates or [], limit=12)
-        if not ranked:
+        if not ranked and calculation is None:
             ranked = rank_records(retrieval_query, ns["load_records"](limit=200), limit=12)
         selected = select_diverse_records(ranked, limit=3)
+        matched_question = None if calculation is not None else match_question(retrieval_query, query)
+        if matched_question:
+            selected = [matched_question] + [row for row in selected
+                if row.get("url") != matched_question.get("url")][:2]
         sources = [{"index": i, "title": item.get("title", ""), "source": item.get("source", ""),
                     "url": item.get("url", ""), "category": item.get("category", "")}
                    for i, item in enumerate(selected, 1)]
         model_parameters = None
         model_requested = False
-        if not selected:
+        model_architecture = None
+        if calculation is not None:
+            answer = calculation
+        elif not selected:
             answer = "DATARA's Brain has no matching source records for this question yet. Try a topic from the current indexed dataset or collect more data."
         elif body.model == "datara-brain":
             context = [f"[{i}] {item.get('title','')} — {item.get('summary','')}"
@@ -719,7 +737,7 @@ def attach_knowledge_routes(app, ns):
             answer = "DATARA Brain retrieved these source records:\n\n" + "\n\n".join(context)
         else:
             evidence = "\n".join(
-                f"[{i}] {item.get('title','')}: {str(item.get('summary',''))[:220]}"
+                f"[{i}] {item.get('title','')}: {str(item.get('summary',''))[:400]}"
                 for i, item in enumerate(selected, 1)
             )
             history = "\n".join(
@@ -733,8 +751,10 @@ def attach_knowledge_routes(app, ns):
                 f"Brain evidence:\n{evidence}\nConversation:\n{history}\nAssistant:"
             )
             try:
-                from training.inference import generate_text, load_model
-                model_parameters = load_model(body.model)[2].get("parameter_count")
+                from training.inference import extract_sentence, generate_text, load_model
+                manifest = load_model(body.model)[2]
+                model_parameters = manifest.get("parameter_count")
+                model_architecture = manifest.get("architecture")
             except FileNotFoundError as exc:
                 raise HTTPException(503, f"The {body.model} model is not deployed yet.") from exc
             except Exception as exc:
@@ -748,10 +768,17 @@ def attach_knowledge_routes(app, ns):
         def resolve_answer():
             if not model_requested:
                 return answer, False, None
+            if model_architecture == "extractive_qa":
+                sentence = extract_sentence(body.model, query, str(selected[0].get("summary", "")), body.max_tokens)
+                query_words = brain_terms(retrieval_query)
+                if sentence and (selected[0].get("question_match") or
+                                 not query_words or query_words & brain_terms(sentence + " " + selected[0].get("title", ""))):
+                    return f"[1] {sentence}", False, None
+                return _extractive_brain_answer(selected, retrieval_query), False, "retrieval_excerpt"
             candidate = generate_text(body.model, prompt, body.max_tokens, body.temperature).strip()
             if _model_draft_is_grounded(candidate, evidence):
                 return candidate, True, None
-            return _extractive_brain_answer(selected), False, "retrieval_excerpt"
+            return _extractive_brain_answer(selected, retrieval_query), False, "retrieval_excerpt"
 
         def append_sources(text):
             if not sources:
@@ -790,4 +817,7 @@ def attach_knowledge_routes(app, ns):
           "finish_reason":"stop"}],"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0},
           "datara":{"retrieval_only":body.model == "datara-brain" or generation_fallback == "retrieval_excerpt",
                     "model_generated":model_generated,"generation_fallback":generation_fallback,
-                    "matches":len(ranked),"sources":sources,"parameter_count":model_parameters}}
+                    "answer_mode":"arithmetic" if calculation is not None else
+                                  "extractive_qa" if model_architecture == "extractive_qa" and not generation_fallback else
+                                  ("generated" if model_generated else "retrieval"),
+                    "matches":len(selected),"sources":sources,"parameter_count":model_parameters}}

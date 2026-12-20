@@ -1,6 +1,12 @@
 # DATARA model-training source attribution
 
-These experimental model checkpoints were trained only on source-attributed English Wikipedia introductory text from the DATARA Brain.
+The QA checkpoints use a deterministic sample of Stanford SQuAD 1.1 questions and Wikipedia passages. SQuAD is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [SQuAD](https://rajpurkar.github.io/SQuAD-explorer/) and the article URLs stored alongside each question in `squad_qa.json.gz.part-*` and in `squad_titles.json`. The retrieval index contains only the training split; validation uses the separate official development split. The index extracts answer sentences and article leads from the source passages.
+
+SQuAD citation: Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev, and Percy Liang, [SQuAD: 100,000+ Questions for Machine Comprehension of Text](https://arxiv.org/abs/1606.05250), 2016.
+
+## Earlier Brain corpus attribution
+
+The following pages were used for the earlier Brain corpus experiment.
 The linked pages provide the article-level attribution. English Wikipedia text is generally available under CC BY-SA 4.0, with exceptions identified by the individual page or its source material.
 
 - Terms of Use: https://foundation.wikimedia.org/wiki/Terms_of_Use

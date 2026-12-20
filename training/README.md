@@ -1,14 +1,28 @@
 # DATARA compact model training
 
-DATARA trains three decoder-only models from a clean, source-attributed snapshot of its shared Brain:
+## Extractive question answering checkpoints
+
+The current QA training pipeline uses Stanford [SQuAD 1.1](https://rajpurkar.github.io/SQuAD-explorer/), distributed under CC BY-SA 4.0. Download the official `train-v1.1.json` and `dev-v1.1.json` into `training/artifacts/squad/train.json` and `dev.json`. The scripts verify their published SHA-256 digests. The official development split is held out from training and the retrieval index.
+
+```powershell
+.venv\Scripts\python.exe -m training.build_qa_index
+.venv\Scripts\python.exe -m training.train_spans
+.venv\Scripts\python.exe -m training.promote_spans
+```
+
+Training uses a deterministic sample of up to 16,000 questions and 1,500 validation questions. The readers predict answer spans within supplied passages. Checkpoints are staged under ignored `training/artifacts/span_stage` before promotion. The index contains deduplicated training questions and attributed Wikipedia answer sentences; closely matching chat questions can retrieve these directly. Each model manifest records validation span metrics and its weight digest. The readers require evidence and cannot answer arbitrary questions from memory.
+
+## Earlier Brain corpus experiment
+
+DATARA trains three compact transformer readers:
 
 | Model | Vocabulary | Width | Blocks | Heads | Context | Trainable parameters |
 |---|---:|---:|---:|---:|---:|---:|
-| `datara-100k` | 672 | 48 | 2 | 4 | 256 | 101,248 |
-| `datara-500k` | 3,072 | 80 | 3 | 5 | 256 | 500,000 |
-| `datara-1m` | 4,333 | 96 | 5 | 6 | 256 | 1,000,000 |
+| `datara-100k` | 672 | 48 | 2 | 4 | 256 | 101,282 |
+| `datara-500k` | 3,072 | 80 | 3 | 5 | 256 | 500,082 |
+| `datara-1m` | 4,333 | 96 | 5 | 6 | 256 | 1,000,130 |
 
-The actual trainable count is computed from each PyTorch model at runtime. Token embeddings are tied to the output projection, and all blocks participate in causal attention and gradient updates.
+The actual trainable count is computed from each PyTorch model. The readers use bidirectional attention and a trained start/end span head.
 
 ## Build the corpus and train
 

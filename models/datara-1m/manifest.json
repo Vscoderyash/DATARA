@@ -1,8 +1,8 @@
 {
   "id": "datara-1m",
-  "created_at": "2026-12-16T13:01:38.363445+00:00",
   "status": "trained",
-  "parameter_count": 1000000,
+  "architecture": "extractive_qa",
+  "parameter_count": 1000130,
   "config": {
     "name": "datara-1m",
     "vocab_size": 4333,
@@ -13,49 +13,37 @@
     "task_bias": 64,
     "target_parameters": 1000000
   },
+  "inference_sha256": "c1ddd4a9587a7b1dd68a213c11c55d4a7fb9c0720488596fd681be1ff0a21668",
+  "created_at": "2026-12-20T13:49:26.454667+00:00",
   "training": {
-    "steps_requested": 1800,
-    "best_step": 1800,
-    "batch_size": 4,
-    "training_records": 696,
-    "validation_records": 78,
-    "training_answer_tokens": 69757,
-    "validation_answer_tokens": 7906,
-    "best_validation_loss": 6.502039,
-    "elapsed_seconds": 688.7,
+    "steps_requested": 3200,
+    "best_step": 2800,
+    "batch_size": 8,
+    "training_records": 16000,
+    "validation_records": 1500,
+    "best_validation_loss": 4.655732050538063,
+    "validation_metrics": {
+      "step": 2800,
+      "training_loss": 4.423818588256836,
+      "validation_loss": 4.655732050538063,
+      "span_exact_match": 0.015625,
+      "span_token_f1": 0.07799390158976943,
+      "validation_samples": 256,
+      "elapsed_seconds": 1083.8
+    },
+    "elapsed_seconds": 1199.5,
     "device": "cpu",
     "seed": 1339
   },
   "dataset": {
-    "sha256": "f65208c5a203d64dfd7d25f14ec989d750e5a2ffcf02300c72dd52d7b81df5cc",
-    "records": 774,
-    "source_counts": {
-      "Wikipedia": 774
+    "source": "Stanford SQuAD 1.1",
+    "source_url": "https://rajpurkar.github.io/SQuAD-explorer/",
+    "license": "CC BY-SA 4.0",
+    "source_sha256": {
+      "train": "3527663986b8295af4f7fcdff1ba1ff3f72d07d61a20f487cb238a6ef92fd955",
+      "dev": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9"
     },
-    "category_counts": {
-      "Artificial intelligence": 270,
-      "Astronomy": 51,
-      "Biology": 28,
-      "Chemistry": 121,
-      "Computer science": 22,
-      "Economics": 2,
-      "Education": 23,
-      "Engineering": 39,
-      "Geography": 26,
-      "History": 14,
-      "India": 3,
-      "Literature": 22,
-      "Mathematics": 7,
-      "Medicine": 43,
-      "Philosophy": 10,
-      "Physics": 25,
-      "Science": 10,
-      "Technology": 39,
-      "World War II": 19
-    },
-    "records_with_source_url": 774,
-    "license_note": "The source directory retains page URLs and source names. Wikipedia text is CC BY-SA and should be attributed to the linked page."
-  },
-  "checkpoint_sha256": "6a69e47b4644f7dd9265e203400859b8081aeeaa7f8a4e94ffacc49c0f8a0d45",
-  "inference_sha256": "b70b349d395192e36fa4631a423de9ce08fb66f45e5fa50c8d31ecea65f51ad3"
+    "split": "Official train and dev; deterministic samples",
+    "attribution": "Article URLs in models/squad_qa.json.gz"
+  }
 }

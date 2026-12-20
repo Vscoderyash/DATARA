@@ -78,8 +78,8 @@ def _linear(values, weights, prefix):
     return values @ weights[prefix + ".weight"].T + weights[prefix + ".bias"]
 
 
-def _forward(weights, token_ids, config):
-    """Run one causal forward pass using the same trained transformer weights."""
+def _hidden(weights, token_ids, config, causal=True):
+    """Run the transformer blocks for either causal or span inference."""
     length = len(token_ids)
     if not length or length > config["max_seq_len"]:
         raise ValueError("DATARA inference requires 1 to 256 context tokens.")
@@ -88,7 +88,7 @@ def _forward(weights, token_ids, config):
     x = x + weights["position_embedding.weight"][positions]
     heads = config["n_heads"]
     head_dim = config["d_model"] // heads
-    causal_mask = np.triu(np.full((length, length), -np.inf, dtype=np.float32), k=1)
+    causal_mask = np.triu(np.full((length, length), -np.inf, dtype=np.float32), k=1) if causal else None
     for index in range(config["n_layers"]):
         prefix = f"blocks.{index}"
         qkv = _linear(_layer_norm(x, weights, prefix + ".norm1"), weights, prefix + ".qkv")
@@ -97,7 +97,8 @@ def _forward(weights, token_ids, config):
         k = k.reshape(length, heads, head_dim).transpose(1, 0, 2)
         v = v.reshape(length, heads, head_dim).transpose(1, 0, 2)
         scores = (q @ k.transpose(0, 2, 1)) * np.float32(1.0 / math.sqrt(head_dim))
-        scores = scores + causal_mask[None, :, :]
+        if causal_mask is not None:
+            scores = scores + causal_mask[None, :, :]
         scores = scores - np.max(scores, axis=-1, keepdims=True)
         attention = np.exp(scores)
         attention /= np.sum(attention, axis=-1, keepdims=True)
@@ -110,11 +111,64 @@ def _forward(weights, token_ids, config):
         inner = np.float32(math.sqrt(2.0 / math.pi)) * (hidden + np.float32(0.044715) * hidden ** 3)
         hidden = np.float32(0.5) * hidden * (np.float32(1.0) + np.tanh(inner))
         x = x + _linear(hidden, weights, prefix + ".fc2")
-    x = _layer_norm(x, weights, "final_norm")
+    return _layer_norm(x, weights, "final_norm")
+
+
+def _forward(weights, token_ids, config):
+    """Run one causal forward pass using the trained transformer weights."""
+    x = _hidden(weights, token_ids, config)
     logits = x @ weights["token_embedding.weight"].T
     bias_size = config["task_bias"]
     logits[:, :bias_size] += weights["task_bias"][None, :]
     return logits
+
+
+def extract_sentence(model_name, question, context, max_tokens=96):
+    """Select a source sentence containing the model's predicted answer span."""
+    import re
+    from training.span_tokens import span_input
+
+    weights, tokenizer, manifest = load_model(model_name)
+    if manifest.get('architecture') != 'extractive_qa':
+        return None
+    config = MODEL_CONFIGS[model_name]
+    encoded = span_input(tokenizer, question, context, max_length=config['max_seq_len'])
+    if not encoded:
+        return None
+    ids, first, offsets, _, _ = encoded
+    logits = _linear(_hidden(weights, ids, config, causal=False), weights, 'qa_head')
+    start_scores, end_scores = logits[first:, 0], logits[first:, 1]
+    best_score, start, end = -np.inf, 0, 0
+    for i in range(len(offsets)):
+        j = i + int(np.argmax(end_scores[i:i + 32]))
+        score = float(start_scores[i] + end_scores[j])
+        if score > best_score:
+            best_score, start, end = score, i, j
+    left, right = offsets[start][0], offsets[end][1]
+    if right <= left:
+        return None
+    # Return the full sentence surrounding the predicted span for readable chat.
+    before = list(re.finditer(r'[.!?](?:\s+|$)', context[:left]))
+    sentence_start = before[-1].end() if before else 0
+    after = re.search(r'[.!?](?:\s+|$)', context[right:])
+    sentence_end = right + after.end() if after else len(context)
+    sentence = context[sentence_start:sentence_end].strip() or context[left:right].strip()
+    answer_offset = len(context[sentence_start:left].lstrip())
+    # A span reader can select a sentence unrelated to the question. Prefer a
+    # directly matching sentence when its chosen sentence has no query terms.
+    from api.brain import terms
+    wanted = terms(question)
+    if wanted and not (wanted & terms(sentence)):
+        sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', context) if s.strip()]
+        alternative = max(sentences, key=lambda s: len(wanted & terms(s)), default='')
+        if wanted & terms(alternative):
+            sentence, answer_offset = alternative, 0
+    encoded_sentence = tokenizer.encode(sentence, add_special_tokens=False)
+    if len(encoded_sentence.ids) > max_tokens:
+        pivot = next((i for i, (_, b) in enumerate(encoded_sentence.offsets) if b > answer_offset), 0)
+        begin = max(0, min(pivot - max_tokens // 2, len(encoded_sentence.ids) - max_tokens))
+        sentence = sentence[encoded_sentence.offsets[begin][0]:encoded_sentence.offsets[begin + max_tokens - 1][1]].strip()
+    return sentence
 
 
 def _sample_next(logits, temperature, top_k):
