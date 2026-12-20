@@ -677,13 +677,14 @@ def attach_knowledge_routes(app, ns):
     class RetrievalRequest(BaseModel):
         model: str = "datara-1m"
         messages: list[RetrievalMessage] = Field(min_length=1, max_length=50)
-        max_tokens: int = Field(default=96, ge=1, le=128)
+        max_tokens: int = Field(default=96, ge=1, description="Requested output tokens; DATARA uses at most 128.")
         temperature: float = Field(default=0.2, ge=0, le=1.5)
         stream: bool = False
 
     @app.post("/mcp/v1/chat/completions")
     @app.post("/v1/chat/completions")
     def retrieval_chat(body: RetrievalRequest, authorization: str = Header(default="")):
+        output_tokens = min(body.max_tokens, 128)
         # Keys created in DATARA's Connect page authorize shared Brain inference.
         from api.personal import user_from_header
         try:
@@ -769,13 +770,13 @@ def attach_knowledge_routes(app, ns):
             if not model_requested:
                 return answer, False, None
             if model_architecture == "extractive_qa":
-                sentence = extract_sentence(body.model, query, str(selected[0].get("summary", "")), body.max_tokens)
+                sentence = extract_sentence(body.model, query, str(selected[0].get("summary", "")), output_tokens)
                 query_words = brain_terms(retrieval_query)
                 if sentence and (selected[0].get("question_match") or
                                  not query_words or query_words & brain_terms(sentence + " " + selected[0].get("title", ""))):
                     return f"[1] {sentence}", False, None
                 return _extractive_brain_answer(selected, retrieval_query), False, "retrieval_excerpt"
-            candidate = generate_text(body.model, prompt, body.max_tokens, body.temperature).strip()
+            candidate = generate_text(body.model, prompt, output_tokens, body.temperature).strip()
             if _model_draft_is_grounded(candidate, evidence):
                 return candidate, True, None
             return _extractive_brain_answer(selected, retrieval_query), False, "retrieval_excerpt"

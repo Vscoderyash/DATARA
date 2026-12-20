@@ -36,7 +36,7 @@ const response = await fetch("https://datara-xi.vercel.app/v1/chat/completions",
 });
 ```
 
-The compact models select an answer span from retrieved evidence and return its surrounding source sentence. Responses identify this as `datara.answer_mode: extractive_qa`; they are not freely generated prose. When no usable span is available the API returns a source excerpt. Responses carry source links. These models need evidence and are not general-purpose assistants. `datara-brain` returns retrieved records without a model. The chat API limits each key to one request per second. It does not forward messages to an outside AI provider.
+The compact models select an answer span from retrieved evidence and return its surrounding source sentence. Responses identify this as `datara.answer_mode: extractive_qa`; they are not freely generated prose. When no usable span is available the API returns a source excerpt. Responses carry source links. These models need evidence and are not general-purpose assistants. `datara-brain` returns retrieved records without a model. The chat API accepts positive `max_tokens` values and caps model output at 128 tokens; source links and retrieval-only records may be longer. The chat API limits each key to one request per second. It does not forward messages to an outside AI provider.
 
 Chat retrieval uses recent user messages to resolve explicit follow-ups such as “How does it work?” Include the preceding messages in `messages` to enable this. Retrieved excerpts are ranked for relevance and selected to reduce repeated information across sources. A new topic without a follow-up reference is searched independently.
 
