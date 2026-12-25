@@ -3,3 +3,4 @@ numpy>=2.0,<3
 tokenizers>=0.15,<1.0
 uvicorn>=0.30
 mwparserfromhell>=0.6,<1.0
+truststore>=0.10,<1.0; sys_platform == "win32"

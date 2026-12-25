@@ -3,10 +3,24 @@
 ## Phase 2: English Wikipedia
 
 The website's **Input** tab queues an authenticated job for a worker you run on
-your own machine. Enter a DATARA key in the tab, select **Extract all & train**,
+your own machine. Enter a DATARA key in the tab and select **Check job status**
+to connect the browser for eight hours. The server stores a hash of a session
+token; the browser receives an HttpOnly cookie. Select **Extract all & train**,
 then run the displayed commands from the repository. The worker asks for the
-same key. It sends only job progress to DATARA; the key is not saved by the
-worker or the page. Set `DATARA_API_KEY` in the local environment if needed.
+same key. It sends job progress to DATARA; the key is not saved by the worker
+or the page. Set `DATARA_API_KEY` in the local environment if needed.
+
+To begin without a key, use `python -m training.wiki_worker --standalone`.
+The run writes its status to `training/artifacts/phase2/<run-id>/status.json`.
+Stop it with Ctrl+C, queue a job in Input, and run the normal worker with
+`--resume-from <run-id>` to report its progress to the website. Standalone
+status is local until the run is linked to an account.
+
+To display a standalone run without stopping it, start
+`python -m training.link_run RUN_ID` in another terminal. Copy the contents
+of the generated `pairing-code.txt` from the run folder into **Link local run**
+in Input. Keep the link process running alongside the worker. The code grants
+only access to link and report that run; keep it private.
 
 ```powershell
 python -m pip install -r requirements-training.txt

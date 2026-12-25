@@ -25,8 +25,8 @@
     <h2>1. Connect your DATARA key</h2>
     <label for="key">DATARA API key</label>
     <input id="key" type="password" placeholder="dtr_..." autocomplete="off" spellcheck="false">
-    <small>Use the same key in the worker. This page keeps it only while it is open. <a href="/claude">Create a key</a></small>
-    <div class="row"><button class="secondary" id="refresh">Check job status</button></div>
+    <small>Enter your key once to connect this browser for 8 hours. Use the same key in the worker. <a href="/claude" target="_blank" rel="noopener">Create a key</a></small>
+    <div class="row"><button class="secondary" id="refresh">Check job status</button><button class="secondary" id="disconnect" hidden>Disconnect</button></div>
   </section>
   <section>
     <h2>2. Extract and train</h2>
@@ -39,6 +39,16 @@
     <p>From the DATARA project folder, install the training dependencies, then start the worker. Enter your DATARA key when prompted.</p>
     <pre id="commands"></pre>
     <p>The worker needs internet access, substantial free disk space and preferably a GPU. Keep it running until the job finishes. The trained checkpoint stays in the local training artifacts folder.</p>
+    <small>To run without a key, use <code>python -m training.wiki_worker --standalone</code>. Local runs can be attached to a queued job with <code>--resume-from RUN_ID</code> after stopping the local worker.</small>
+  </section>
+  <section>
+    <h2>Link an existing local run</h2>
+    <p>Keep the local worker running. Start <code>python -m training.link_run RUN_ID</code>
+      on the same computer, then paste the contents of its <code>pairing-code.txt</code>
+      file here to show progress in this tab.</p>
+    <label for="pairCode">Private pairing code</label>
+    <input id="pairCode" type="password" autocomplete="off" spellcheck="false" placeholder="Paste pairing code">
+    <div class="row"><button class="secondary" id="linkRun">Link local run</button></div>
   </section>
   <section aria-live="polite">
     <h2>Job status</h2>
@@ -48,55 +58,117 @@
   </section>
 <script>
   const key = document.getElementById("key");
-  const status = document.getElementById("status");
+  const statusEl = document.getElementById("status");
   const notice = document.getElementById("notice");
   const start = document.getElementById("start");
   const refresh = document.getElementById("refresh");
   const retry = document.getElementById("retry");
+  const disconnect = document.getElementById("disconnect");
+  const pairCode = document.getElementById("pairCode");
+  const linkRun = document.getElementById("linkRun");
   let latestJob;
   document.getElementById("commands").textContent =
     "python -m pip install -r requirements-training.txt\npython -m training.wiki_worker --base " + location.origin;
   let timer;
-  async function request(method, path = "") {
-    if (!key.value.trim().startsWith("dtr_")) throw new Error("Enter a valid DATARA key first.");
-    const response = await fetch("/api/training/jobs" + path, {
-      method, headers: {Authorization: "Bearer " + key.value.trim()}, cache: "no-store"
+  async function call(path, options = {}) {
+    const response = await fetch(path, {
+      ...options, credentials: "same-origin", cache: "no-store"
     });
-    const body = await response.json();
-    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Could not reach DATARA.");
+    let body;
+    try { body = await response.json(); }
+    catch { throw new Error("DATARA is temporarily unavailable. Please try again."); }
+    if (!response.ok) {
+      const error = new Error(typeof body.detail === "string" ? body.detail : "Could not reach DATARA.");
+      error.status = response.status;
+      throw error;
+    }
+    return body;
+  }
+  async function connectIfNeeded() {
+    const value = key.value.trim();
+    if (!value) return;
+    if (!value.startsWith("dtr_")) throw new Error("Enter a DATARA key beginning with dtr_.");
+    await call("/api/training/session", {
+      method: "POST", headers: {Authorization: "Bearer " + value}
+    });
+    key.value = "";
+  }
+  async function request(method, path = "") {
+    await connectIfNeeded();
+    const body = await call("/api/training/jobs" + path, {method});
+    disconnect.hidden = false;
     return body.job;
+  }
+  function showError(error, focus = true) {
+    if (error.status === 401) {
+      disconnect.hidden = true;
+      statusEl.textContent = "Connect your DATARA key to view jobs.";
+      notice.textContent = "Enter your key above, then select Check job status.";
+      if (focus) key.focus();
+    } else {
+      notice.textContent = error.message || "Could not reach DATARA. Please try again.";
+    }
   }
   function show(job) {
     latestJob = job;
     retry.hidden = !job || job.status !== "failed";
-    status.textContent = job ? job.status + " · " + job.phase + " · " +
+    statusEl.textContent = job ? job.status + " · " + job.phase + " · " +
       Number(job.articles).toLocaleString() + " articles · " + Number(job.steps).toLocaleString() +
       " training steps · Job " + job.id : "No training job yet.";
     clearTimeout(timer);
-    if (job && ["queued", "running"].includes(job.status)) timer = setTimeout(check, 15000);
+    if (job && ["queued", "running"].includes(job.status)) timer = setTimeout(() => check(false), 15000);
     if (job && job.status === "failed") notice.textContent = "The worker stopped. Check its terminal for the error.";
   }
-  async function check() {
+  async function check(focus = true) {
     try { notice.textContent = ""; show(await request("GET")); }
-    catch (error) { notice.textContent = error.message; }
+    catch (error) { showError(error, focus); }
   }
-  refresh.onclick = check;
+  refresh.onclick = () => check();
+  linkRun.onclick = async () => {
+    if (pairCode.value.trim().length < 40) {
+      notice.textContent = "Paste the private pairing code from the local run.";
+      pairCode.focus();
+      return;
+    }
+    linkRun.disabled = true;
+    try {
+      await connectIfNeeded();
+      const body = await call("/api/training/jobs/link", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({code: pairCode.value.trim()})
+      });
+      pairCode.value = "";
+      disconnect.hidden = false;
+      notice.textContent = "Linked. The local worker will update status shortly.";
+      show(body.job);
+    } catch (error) { showError(error); }
+    finally { linkRun.disabled = false; }
+  };
+  disconnect.onclick = async () => {
+    try {
+      await call("/api/training/session", {method: "DELETE"});
+      clearTimeout(timer); latestJob = null; retry.hidden = true; disconnect.hidden = true;
+      statusEl.textContent = "Disconnected. Enter your key to view jobs.";
+      notice.textContent = "";
+    } catch (error) { showError(error); }
+  };
   retry.onclick = async () => {
     if (!latestJob || latestJob.status !== "failed") return;
     try {
       notice.textContent = "";
       show(await request("POST", "/" + encodeURIComponent(latestJob.id) + "/retry"));
-    } catch (error) { notice.textContent = error.message; }
+    } catch (error) { showError(error); }
   };
   start.onclick = async () => {
     start.disabled = true;
     try { notice.textContent = ""; show(await request("POST")); }
-    catch (error) { notice.textContent = error.message; }
+    catch (error) { showError(error); }
     finally { start.disabled = false; }
   };
   key.oninput = () => {
     clearTimeout(timer); latestJob = null; retry.hidden = true;
-    status.textContent = "Check status after entering your key.";
+    statusEl.textContent = "Check status after entering your key.";
   };
+  check(false);
 </script>
 </main></body></html>

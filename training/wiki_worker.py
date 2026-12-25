@@ -10,6 +10,7 @@ import re
 import sqlite3
 import threading
 import time
+import uuid
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -66,6 +67,19 @@ class Reporter:
     def check(self):
         if self.lost.is_set():
             raise RuntimeError("The training lease was lost. Restart the worker to reclaim the job.")
+
+
+class LocalReporter(Reporter):
+    def __init__(self, folder):
+        super().__init__(None, folder.name, None)
+        self.folder = folder
+
+    def send(self, phase=None, endpoint="progress"):
+        state = {"run_id": self.job, "phase": "paused" if endpoint == "release" else phase or self.phase,
+                 "articles": self.articles, "steps": self.steps, "updated": int(time.time())}
+        temp = self.folder / f"status-{threading.get_ident()}.tmp"
+        temp.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        temp.replace(self.folder / "status.json")
 
 
 def corpus_db(folder):
@@ -156,29 +170,46 @@ def extract(folder, reporter):
 
 
 def main():
+    if os.name == "nt":
+        import truststore
+        truststore.inject_into_ssl()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="https://datara-xi.vercel.app")
     parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--standalone", action="store_true",
+                        help="Run locally without a DATARA key; status is saved to disk.")
+    parser.add_argument("--resume-from", help="Resume a local run ID, or attach it to a queued job.")
     args = parser.parse_args()
     if args.batch_size < 1:
         parser.error("--batch-size must be positive")
-    key = os.environ.get("DATARA_API_KEY") or getpass.getpass("DATARA API key: ").strip()
-    if not key.startswith("dtr_"):
-        raise SystemExit("Enter a DATARA API key beginning with dtr_.")
-    client = Client(args.base, key)
-    claim = client.post("/claim")
-    if not claim.get("job"):
-        raise SystemExit("No queued job. Create one in the Input tab first.")
-    job = claim["job"]["id"]
-    if not re.fullmatch(r"[0-9a-f]{32}", job):
-        raise SystemExit("Invalid job ID.")
-    folder = ARTIFACTS / job
-    folder.mkdir(parents=True, exist_ok=True)
-    reporter = Reporter(client, job, claim["lease"])
+    if args.resume_from and not re.fullmatch(r"[0-9a-f]{32}", args.resume_from):
+        parser.error("--resume-from must be a 32-character run ID.")
+    if args.resume_from and not (ARTIFACTS / args.resume_from).is_dir():
+        parser.error("The specified local run does not exist.")
+    if args.standalone:
+        job = args.resume_from or uuid.uuid4().hex
+        folder = ARTIFACTS / job
+        folder.mkdir(parents=True, exist_ok=True)
+        reporter = LocalReporter(folder)
+    else:
+        key = os.environ.get("DATARA_API_KEY") or getpass.getpass("DATARA API key: ").strip()
+        if not key.startswith("dtr_"):
+            raise SystemExit("Enter a DATARA API key beginning with dtr_.")
+        client = Client(args.base, key)
+        claim = client.post("/claim")
+        if not claim.get("job"):
+            raise SystemExit("No queued job. Create one in the Input tab first.")
+        job = claim["job"]["id"]
+        if not re.fullmatch(r"[0-9a-f]{32}", job):
+            raise SystemExit("Invalid job ID.")
+        folder = ARTIFACTS / (args.resume_from or job)
+        folder.mkdir(parents=True, exist_ok=True)
+        reporter = Reporter(client, job, claim["lease"])
     thread = threading.Thread(target=reporter.heartbeat, daemon=True)
     thread.start()
     try:
         print(f"Running job {job}. Data is stored in {folder}", flush=True)
+        reporter.send()
         extract(folder, reporter)
         reporter.phase = "training"
         reporter.send()
@@ -189,7 +220,7 @@ def main():
     except KeyboardInterrupt:
         reporter.stop.set()
         reporter.send(endpoint="release")
-        print("Job paused. Start the worker again on this machine to resume.")
+        print(f"Job paused. Resume on this machine with --resume-from {folder.name}.")
     except Exception:
         reporter.stop.set()
         try:
