@@ -47,7 +47,7 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
-def _export_runtime_weights(model_dir):
+def _export_runtime_weights(model_dir, chunk_size=128 * 1024):
     """Export the best PyTorch checkpoint to compact NumPy inference shards."""
     checkpoint_path = model_dir / "model.pt"
     payload = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
@@ -58,7 +58,6 @@ def _export_runtime_weights(model_dir):
     digest = _sha256_file(inference_path)
     for old_part in model_dir.glob("weights.npz.part-*"):
         old_part.unlink()
-    chunk_size = 128 * 1024
     with inference_path.open("rb") as source:
         index = 0
         while True:

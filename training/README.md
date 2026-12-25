@@ -1,5 +1,56 @@
 # DATARA compact model training
 
+## Phase 2: English Wikipedia
+
+The website's **Input** tab queues an authenticated job for a worker you run on
+your own machine. Enter a DATARA key in the tab, select **Extract all & train**,
+then run the displayed commands from the repository. The worker asks for the
+same key. It sends only job progress to DATARA; the key is not saved by the
+worker or the page. Set `DATARA_API_KEY` in the local environment if needed.
+
+```powershell
+python -m pip install -r requirements-training.txt
+python -m training.wiki_worker --base https://datara-xi.vercel.app
+```
+
+The worker streams the [official English Wikipedia article dump](https://dumps.wikimedia.org/enwiki/latest/).
+The compressed dump is tens of GB, and the cleaned SQLite corpus, optimizer
+checkpoints and model require additional disk space. A GPU is recommended;
+one pass over the entire corpus can take a very long time. Adjust the batch size
+with `--batch-size` if GPU memory is limited. Use the same batch size when
+resuming. The worker uses article pages, skips redirects and very short or empty
+pages, removes markup and exact normalized duplicates, and retains article
+titles and source links in `articles.sqlite`. It reserves a deterministic 1%
+of article IDs for validation.
+
+The model has 12 transformer blocks of width 256 and roughly 10.6 million
+parameters. The worker first trains next-token prediction on the cleaned
+articles, then fine-tunes an extractive reader on the official SQuAD 1.1
+training split and records validation metrics. This does not guarantee
+knowledge of every article. The website also looks up English Wikipedia live
+for questions without a close indexed question match; search terms are sent
+to Wikipedia and results depend on its availability. The local corpus is
+not uploaded to DATARA.
+
+Artifacts are under `training/artifacts/phase2/<job-id>/`. Press Ctrl+C to
+release the job, then restart the worker on the same machine to resume.
+Extraction restarts the stream and skips saved articles; training resumes from
+its latest checkpoint. After a failure, use **Resume failed job** in Input
+after checking the worker error. If the latest dump changed, start a new job
+instead. If the worker crashes, its lease expires after 30 minutes.
+
+After completion, install the verified QA model locally:
+
+```powershell
+python -m training.promote_phase2 YOUR_JOB_ID
+```
+
+Then commit the generated `models/datara-phase2/` files and
+`models/manifest.json` and deploy them to enable `datara-phase2` in
+`/v1/models`. Review the recorded validation metrics before deployment.
+Training does not automatically publish weights. The deployment must have
+enough memory and execution time for the larger model.
+
 ## Extractive question answering checkpoints
 
 The current QA training pipeline uses Stanford [SQuAD 1.1](https://rajpurkar.github.io/SQuAD-explorer/), distributed under CC BY-SA 4.0. Download the official `train-v1.1.json` and `dev-v1.1.json` into `training/artifacts/squad/train.json` and `dev.json`. The scripts verify their published SHA-256 digests. The official development split is held out from training and the retrieval index.

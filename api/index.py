@@ -661,3 +661,5 @@ attach_shared_brain(app, globals())
 from api.knowledge import collect_wikipedia_batch, collect_source_batch, attach_knowledge_routes, _dedupe_records
 from api.knowledge import claim_collection_lease, claim_rate_limit, release_collection_lease
 attach_knowledge_routes(app, globals())
+from api.training_jobs import attach_training_routes
+attach_training_routes(app)

@@ -18,6 +18,8 @@ MODEL_CONFIGS = {
                     "max_seq_len": 256, "task_bias": 80},
     "datara-1m": {"vocab_size": 4333, "d_model": 96, "n_layers": 5, "n_heads": 6,
                   "max_seq_len": 256, "task_bias": 64},
+    "datara-phase2": {"vocab_size": 4333, "d_model": 256, "n_layers": 12, "n_heads": 8,
+                      "max_seq_len": 256, "task_bias": 64},
 }
 
 
@@ -38,7 +40,7 @@ def _checkpoint_bytes(directory, manifest):
     return checkpoint_bytes
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def load_model(model_name):
     if model_name not in MODEL_CONFIGS:
         raise ValueError("Unknown DATARA model.")

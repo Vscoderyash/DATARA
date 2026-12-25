@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DATARA — Training input</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0d100e;--panel:#171c19;--line:#303a33;--text:#edf3ee;--muted:#a6b3a9;--accent:#adf0b6}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+    main{max-width:820px;margin:auto;padding:24px}nav{display:flex;gap:20px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px}
+    a{color:var(--accent)}nav a{text-decoration:none}nav strong{margin-right:auto}h1{font-size:clamp(30px,6vw,48px);line-height:1.12;margin:26px 0 10px}
+    h2{font-size:21px;margin:0 0 10px}p{color:var(--muted)}section{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:22px;margin:18px 0}
+    label{display:block;margin:12px 0 6px}input,button{font:inherit;border-radius:9px;padding:11px 14px}input{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line)}
+    button{border:0;background:var(--accent);color:#102014;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+    .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.secondary{background:transparent;border:1px solid var(--line);color:var(--text)}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border-radius:8px;padding:12px;font-size:13px}
+    #notice{min-height:1.5em;color:var(--accent)}small{color:var(--muted)}.status{font-weight:650}
+  </style>
+</head>
+<body><main>
+  <nav><strong>◉ DATARA</strong><a href="/">Brain</a><a href="/claude">Connect an app</a><a href="/input" aria-current="page">Input</a></nav>
+  <h1>Training input</h1>
+  <p>Queue a Phase 2 run using the complete English Wikipedia article dump. A worker on your computer performs the extraction and training.</p>
+  <section>
+    <h2>1. Connect your DATARA key</h2>
+    <label for="key">DATARA API key</label>
+    <input id="key" type="password" placeholder="dtr_..." autocomplete="off" spellcheck="false">
+    <small>Use the same key in the worker. This page keeps it only while it is open. <a href="/claude">Create a key</a></small>
+    <div class="row"><button class="secondary" id="refresh">Check job status</button></div>
+  </section>
+  <section>
+    <h2>2. Extract and train</h2>
+    <p>The worker streams the official dump, cleans article text, removes exact duplicates and trains a roughly 10.6 million parameter model. The dump alone is tens of GB; extracted data and checkpoints need additional disk space. Training can take a long time, especially on a CPU.</p>
+    <button id="start">Extract all &amp; train</button>
+    <p><small>Requires the worker below. The job does not start cloud compute or publish a model automatically.</small></p>
+  </section>
+  <section>
+    <h2>3. Run the worker on your computer</h2>
+    <p>From the DATARA project folder, install the training dependencies, then start the worker. Enter your DATARA key when prompted.</p>
+    <pre id="commands"></pre>
+    <p>The worker needs internet access, substantial free disk space and preferably a GPU. Keep it running until the job finishes. The trained checkpoint stays in the local training artifacts folder.</p>
+  </section>
+  <section aria-live="polite">
+    <h2>Job status</h2>
+    <div id="status">Enter your key to see your latest job.</div>
+    <button class="secondary" id="retry" hidden style="margin-top:12px">Resume failed job</button>
+    <div id="notice"></div>
+  </section>
+<script>
+  const key = document.getElementById("key");
+  const status = document.getElementById("status");
+  const notice = document.getElementById("notice");
+  const start = document.getElementById("start");
+  const refresh = document.getElementById("refresh");
+  const retry = document.getElementById("retry");
+  let latestJob;
+  document.getElementById("commands").textContent =
+    "python -m pip install -r requirements-training.txt\npython -m training.wiki_worker --base " + location.origin;
+  let timer;
+  async function request(method, path = "") {
+    if (!key.value.trim().startsWith("dtr_")) throw new Error("Enter a valid DATARA key first.");
+    const response = await fetch("/api/training/jobs" + path, {
+      method, headers: {Authorization: "Bearer " + key.value.trim()}, cache: "no-store"
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Could not reach DATARA.");
+    return body.job;
+  }
+  function show(job) {
+    latestJob = job;
+    retry.hidden = !job || job.status !== "failed";
+    status.textContent = job ? job.status + " · " + job.phase + " · " +
+      Number(job.articles).toLocaleString() + " articles · " + Number(job.steps).toLocaleString() +
+      " training steps · Job " + job.id : "No training job yet.";
+    clearTimeout(timer);
+    if (job && ["queued", "running"].includes(job.status)) timer = setTimeout(check, 15000);
+    if (job && job.status === "failed") notice.textContent = "The worker stopped. Check its terminal for the error.";
+  }
+  async function check() {
+    try { notice.textContent = ""; show(await request("GET")); }
+    catch (error) { notice.textContent = error.message; }
+  }
+  refresh.onclick = check;
+  retry.onclick = async () => {
+    if (!latestJob || latestJob.status !== "failed") return;
+    try {
+      notice.textContent = "";
+      show(await request("POST", "/" + encodeURIComponent(latestJob.id) + "/retry"));
+    } catch (error) { notice.textContent = error.message; }
+  };
+  start.onclick = async () => {
+    start.disabled = true;
+    try { notice.textContent = ""; show(await request("POST")); }
+    catch (error) { notice.textContent = error.message; }
+    finally { start.disabled = false; }
+  };
+  key.oninput = () => {
+    clearTimeout(timer); latestJob = null; retry.hidden = true;
+    status.textContent = "Check status after entering your key.";
+  };
+</script>
+</main></body></html>

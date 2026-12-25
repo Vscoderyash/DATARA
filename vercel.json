@@ -35,6 +35,10 @@
       "dest": "/public/claude.html"
     },
     {
+      "src": "/input",
+      "dest": "/public/input.html"
+    },
+    {
       "src": "/docs",
       "headers": {
         "Location": "/api/docs"

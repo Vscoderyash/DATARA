@@ -648,7 +648,7 @@ def attach_knowledge_routes(app, ns):
     def datara_models():
         data = [{"id": "datara-brain", "object": "model", "owned_by": "datara",
                  "description": "Retrieval-only access to the shared DATARA Brain."}]
-        for name in ("datara-100k", "datara-500k", "datara-1m"):
+        for name in ("datara-100k", "datara-500k", "datara-1m", "datara-phase2"):
             manifest_file = model_root / name / "manifest.json"
             checkpoint_file = model_root / name / "weights.npz"
             checkpoint_parts = list((model_root / name).glob("weights.npz.part-*"))
@@ -706,29 +706,40 @@ def attach_knowledge_routes(app, ns):
         query = next((m.content for m in reversed(body.messages) if m.role == "user"), "").strip()
         if not query:
             raise HTTPException(400, "A user message is required.")
-        allowed_models = {"datara-brain", "datara-100k", "datara-500k", "datara-1m"}
+        allowed_models = {"datara-brain", "datara-100k", "datara-500k", "datara-1m", "datara-phase2"}
         if body.model not in allowed_models:
             raise HTTPException(404, "Unknown DATARA model. Request GET /v1/models for the available model IDs.")
         retrieval_query, query_terms = _chat_retrieval_query(query, body.messages)
-        calculation = answer_arithmetic(query)
-        candidates = [] if calculation is not None else ns["search_database"](query_terms, limit=500)
+        from api.conversation import conversational_answer
+        conversation = conversational_answer(query, body.messages)
+        calculation = answer_arithmetic(query) if conversation is None else None
+        direct_answer = conversation is not None or calculation is not None
+        candidates = [] if direct_answer else ns["search_database"](query_terms, limit=500)
         if candidates is None:
             candidates = list(ns["records"].values())
         ranked = rank_records(retrieval_query, candidates or [], limit=12)
-        if not ranked and calculation is None:
+        if not ranked and not direct_answer:
             ranked = rank_records(retrieval_query, ns["load_records"](limit=200), limit=12)
         selected = select_diverse_records(ranked, limit=3)
-        matched_question = None if calculation is not None else match_question(retrieval_query, query)
+        matched_question = None if direct_answer else match_question(retrieval_query, query)
         if matched_question:
             selected = [matched_question] + [row for row in selected
                 if row.get("url") != matched_question.get("url")][:2]
+        elif not direct_answer:
+            from api.wiki_search import search_wikipedia
+            live = search_wikipedia(retrieval_query or query)
+            if live:
+                selected = (live + [row for row in selected
+                                    if row.get("url") not in {p["url"] for p in live}])[:3]
         sources = [{"index": i, "title": item.get("title", ""), "source": item.get("source", ""),
                     "url": item.get("url", ""), "category": item.get("category", "")}
                    for i, item in enumerate(selected, 1)]
         model_parameters = None
         model_requested = False
         model_architecture = None
-        if calculation is not None:
+        if conversation is not None:
+            answer = conversation
+        elif calculation is not None:
             answer = calculation
         elif not selected:
             answer = "DATARA's Brain has no matching source records for this question yet. Try a topic from the current indexed dataset or collect more data."
@@ -818,7 +829,8 @@ def attach_knowledge_routes(app, ns):
           "finish_reason":"stop"}],"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0},
           "datara":{"retrieval_only":body.model == "datara-brain" or generation_fallback == "retrieval_excerpt",
                     "model_generated":model_generated,"generation_fallback":generation_fallback,
-                    "answer_mode":"arithmetic" if calculation is not None else
+                    "answer_mode":"conversation" if conversation is not None else
+                                  "arithmetic" if calculation is not None else
                                   "extractive_qa" if model_architecture == "extractive_qa" and not generation_fallback else
                                   ("generated" if model_generated else "retrieval"),
                     "matches":len(selected),"sources":sources,"parameter_count":model_parameters}}
