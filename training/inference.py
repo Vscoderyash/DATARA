@@ -20,6 +20,8 @@ MODEL_CONFIGS = {
                   "max_seq_len": 256, "task_bias": 64},
     "datara-coder-1m": {"vocab_size": 4333, "d_model": 96, "n_layers": 5, "n_heads": 6,
                         "max_seq_len": 256, "task_bias": 64},
+    "datara-coder-10m": {"vocab_size": 4333, "d_model": 256, "n_layers": 10, "n_heads": 8,
+                         "max_seq_len": 256, "task_bias": 64},
     "datara-phase2": {"vocab_size": 4333, "d_model": 256, "n_layers": 12, "n_heads": 8,
                       "max_seq_len": 256, "task_bias": 64},
 }

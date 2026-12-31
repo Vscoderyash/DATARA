@@ -8,7 +8,7 @@ from pathlib import Path
 if importlib.util.find_spec("torch"):
     import torch
     import numpy as np
-    from training.small_models import DATARACompact, MODEL_CONFIGS, count_parameters
+    from training.small_models import DATARACompact, MODEL_CONFIGS, ModelConfig, count_parameters
     from training.train_coder import CONFIG as CODER_CONFIG, parameter_breakdown
     from training.inference import (
         MODEL_CONFIGS as INFERENCE_CONFIGS,
@@ -21,6 +21,7 @@ else:
     np = None
     DATARACompact = None
     MODEL_CONFIGS = {}
+    ModelConfig = None
     CODER_CONFIG = None
     parameter_breakdown = None
     INFERENCE_CONFIGS = {}
@@ -31,13 +32,13 @@ else:
 
 class CompactModelTests(unittest.TestCase):
     @unittest.skipIf(DATARACompact is None, "Install requirements-training.txt to verify model architectures")
-    def test_coder_transformer_has_exact_one_million_parameters_and_complete_breakdown(self):
+    def test_coder_transformer_has_exact_ten_million_class_parameters_and_complete_breakdown(self):
         model = DATARACompact(CODER_CONFIG)
-        self.assertEqual(count_parameters(model), 1_000_000)
+        self.assertEqual(count_parameters(model), 9_072_960)
         breakdown = parameter_breakdown(model)
-        self.assertEqual(sum(count for _, count in breakdown), 1_000_000)
+        self.assertEqual(sum(count for _, count in breakdown), 9_072_960)
         blocks = [count for name, count in breakdown if name.startswith("Transformer block ")]
-        self.assertEqual(blocks, [111_840] * 5)
+        self.assertEqual(blocks, [789_760] * 10)
 
     @unittest.skipIf(DATARACompact is None, "Install requirements-training.txt to verify model architectures")
     def test_models_have_the_requested_trainable_parameter_counts(self):
@@ -80,7 +81,8 @@ class CompactModelTests(unittest.TestCase):
     @unittest.skipIf(_forward is None, "Install inference requirements to verify NumPy model execution")
     def test_numpy_forward_matches_pytorch_weights_for_coder_model(self):
         token_ids = [1, 3, 5]
-        for model_name, model_config in [("datara-coder-1m", CODER_CONFIG)]:
+        model_config = ModelConfig("datara-coder-1m", **INFERENCE_CONFIGS["datara-coder-1m"], target_parameters=1_000_000)
+        for model_name, model_config in [("datara-coder-1m", model_config)]:
             with self.subTest(model=model_name):
                 weights, _, _ = load_model(model_name)
                 model = DATARACompact(model_config).eval()

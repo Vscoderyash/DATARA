@@ -1,4 +1,4 @@
-"""Train a from-scratch, approximately one-million-parameter text-and-code Transformer."""
+"""Train a from-scratch, approximately ten-million-parameter text-and-code Transformer."""
 import argparse
 import ast
 import hashlib
@@ -14,12 +14,12 @@ import torch
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MODEL_NAME = "datara-coder-1m"
+MODEL_NAME = "datara-coder-10m"
 MODEL_DIR = PROJECT_ROOT / "models" / MODEL_NAME
 VOCAB_SIZE = 4333
-D_MODEL = 96
-N_LAYERS = 5
-N_HEADS = 6
+D_MODEL = 256
+N_LAYERS = 10
+N_HEADS = 8
 MAX_SEQ_LEN = 256
 TASK_BIAS = 64
 BOS, EOS, PAD = "[BOS]", "[EOS]", "[PAD]"
@@ -30,7 +30,7 @@ EXCLUDED_PARTS = {"test", "tests", "__pycache__", "site-packages", "ensurepip", 
 from training.small_models import DATARACompact, ModelConfig, count_parameters
 
 CONFIG = ModelConfig(MODEL_NAME, VOCAB_SIZE, D_MODEL, N_LAYERS, N_HEADS,
-                     MAX_SEQ_LEN, TASK_BIAS, 1_000_000)
+                     MAX_SEQ_LEN, TASK_BIAS, 9_072_960)
 
 BUILTIN_TEXT_AND_CODE = [
     "User: Hi.\nAssistant: Hello! I can explain a topic or help with a small Python example.\n",
@@ -289,8 +289,8 @@ def train(steps=2500, batch_size=4, eval_every=100, seed=1337, device="auto", re
     if previous_weights is not None:
         model.load_state_dict({name: torch.from_numpy(value) for name, value in previous_weights.items()}, strict=True)
     parameter_count = count_parameters(model)
-    if parameter_count != 1_000_000:
-        raise SystemExit(f"Expected exactly 1,000,000 parameters, got {parameter_count:,}.")
+    if parameter_count != CONFIG.target_parameters:
+        raise SystemExit(f"Expected exactly {CONFIG.target_parameters:,} parameters, got {parameter_count:,}.")
     print_parameter_breakdown(model)
     optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=0.05)
     best_loss = _evaluate(model, val_chunks, selected_device, batch_size) if resume else float("inf")
@@ -375,7 +375,7 @@ def main():
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
-    parser.add_argument("--resume", action="store_true", help="continue from the currently trained datara-coder-1m checkpoint and mix in more instruction examples")
+    parser.add_argument("--resume", action="store_true", help="continue training an existing datara-coder-10m checkpoint")
     parser.add_argument("--show-parameters", action="store_true", help="print the exact model parameter breakdown and exit")
     args = parser.parse_args()
     if args.show_parameters:

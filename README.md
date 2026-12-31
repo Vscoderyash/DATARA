@@ -52,6 +52,8 @@ Keys are created by `POST /api/personal/register`. Only SHA-256 hashes are store
 | `datara-500k` | 500,082 | Extractive question answering |
 | `datara-1m` | 1,000,130 | Extractive question answering |
 | `datara-brain` | Retrieval service | Returns retrieved source records without model generation |
+| `datara-coder-1m` | 1,000,000 | From-scratch causal text-and-code generation |
+| `datara-coder-10m` | 9,062,720 | Larger from-scratch causal text-and-code generation; available after training and deployment |
 
 Model IDs appear in `GET /v1/models` only when NumPy inference weights (or their verified parts), tokenizer, and training manifest are present in the deployment. Training uses PyTorch locally; the deployed API runs the same compact models with NumPy, keeping the serverless package small. Each trained model folder includes its weights, tokenizer, configuration, training/validation counts, loss, and digests. The corpus and intermediate training data stay local and are not committed.
 
@@ -106,3 +108,5 @@ The health endpoint should report durable Turso storage and a connected database
 ```
 
 The separate `training/model.py` 10M architecture is a legacy, untrained experiment. It is not listed or served by the DATARA production API.
+
+The current larger code model is a separate trained architecture, documented in [training/CODER_10M.md](training/CODER_10M.md). The legacy `training/model.py` experiment remains unrelated and untrained.

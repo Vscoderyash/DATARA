@@ -1,4 +1,4 @@
-"""Run the trained DATARA 1M text-and-code model from a terminal."""
+"""Run the trained DATARA 10M text-and-code model from a terminal."""
 import argparse
 
 from training.inference import generate_text, load_model
@@ -17,11 +17,11 @@ def main():
     parser.add_argument("--max-tokens", type=int, default=96)
     parser.add_argument("--temperature", type=float, default=0.7)
     args = parser.parse_args()
-    load_model("datara-coder-1m")
+    load_model("datara-coder-10m")
     if args.prompt is not None:
-        print(generate_text("datara-coder-1m", format_prompt(args.prompt), args.max_tokens, args.temperature))
+        print(generate_text("datara-coder-10m", format_prompt(args.prompt), args.max_tokens, args.temperature))
         return
-    print("DATARA 1M text-and-code model. Type /quit to leave.")
+    print("DATARA 10M text-and-code model. Type /quit to leave.")
     while True:
         try:
             prompt = input("You: ").strip()
@@ -31,7 +31,7 @@ def main():
         if prompt.casefold() in {"/quit", "/exit"}:
             return
         if prompt:
-            print("DATARA: " + generate_text("datara-coder-1m", format_prompt(prompt), args.max_tokens, args.temperature))
+            print("DATARA: " + generate_text("datara-coder-10m", format_prompt(prompt), args.max_tokens, args.temperature))
 
 
 if __name__ == "__main__":
