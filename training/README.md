@@ -79,6 +79,8 @@ Training uses a deterministic sample of up to 16,000 questions and 1,500 validat
 
 ## Earlier Brain corpus experiment
 
+For a separate from-scratch causal text-and-code experiment with a 1,000,000-parameter budget, see [DATARA 1M text-and-code Transformer](CODER_1M.md). It builds a local Python standard-library corpus, trains a BPE tokenizer and decoder model, and exports a CPU-runnable checkpoint as `datara-coder-1m`.
+
 DATARA trains three compact transformer readers:
 
 | Model | Vocabulary | Width | Blocks | Heads | Context | Trainable parameters |

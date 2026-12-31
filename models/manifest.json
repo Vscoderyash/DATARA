@@ -20,6 +20,13 @@
       "architecture": "extractive_qa",
       "validation_loss": 4.655732050538063,
       "span_token_f1": 0.07799390158976943
+    },
+    {
+      "id": "datara-coder-1m",
+      "parameter_count": 1000000,
+      "architecture": "decoder_lm",
+      "validation_loss": 5.308832923571269,
+      "source_files": 483
     }
   ]
 }

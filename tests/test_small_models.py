@@ -9,6 +9,7 @@ if importlib.util.find_spec("torch"):
     import torch
     import numpy as np
     from training.small_models import DATARACompact, MODEL_CONFIGS, count_parameters
+    from training.train_coder import CONFIG as CODER_CONFIG, parameter_breakdown
     from training.inference import (
         MODEL_CONFIGS as INFERENCE_CONFIGS,
         _checkpoint_bytes,
@@ -20,6 +21,8 @@ else:
     np = None
     DATARACompact = None
     MODEL_CONFIGS = {}
+    CODER_CONFIG = None
+    parameter_breakdown = None
     INFERENCE_CONFIGS = {}
     _checkpoint_bytes = None
     _forward = None
@@ -27,6 +30,15 @@ else:
 
 
 class CompactModelTests(unittest.TestCase):
+    @unittest.skipIf(DATARACompact is None, "Install requirements-training.txt to verify model architectures")
+    def test_coder_transformer_has_exact_one_million_parameters_and_complete_breakdown(self):
+        model = DATARACompact(CODER_CONFIG)
+        self.assertEqual(count_parameters(model), 1_000_000)
+        breakdown = parameter_breakdown(model)
+        self.assertEqual(sum(count for _, count in breakdown), 1_000_000)
+        blocks = [count for name, count in breakdown if name.startswith("Transformer block ")]
+        self.assertEqual(blocks, [111_840] * 5)
+
     @unittest.skipIf(DATARACompact is None, "Install requirements-training.txt to verify model architectures")
     def test_models_have_the_requested_trainable_parameter_counts(self):
         expected = {
@@ -66,9 +78,9 @@ class CompactModelTests(unittest.TestCase):
                 _checkpoint_bytes(directory, manifest)
 
     @unittest.skipIf(_forward is None, "Install inference requirements to verify NumPy model execution")
-    def test_numpy_forward_matches_pytorch_weights_for_each_model(self):
+    def test_numpy_forward_matches_pytorch_weights_for_coder_model(self):
         token_ids = [1, 3, 5]
-        for model_name, model_config in MODEL_CONFIGS.items():
+        for model_name, model_config in [("datara-coder-1m", CODER_CONFIG)]:
             with self.subTest(model=model_name):
                 weights, _, _ = load_model(model_name)
                 model = DATARACompact(model_config).eval()

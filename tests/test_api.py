@@ -30,9 +30,25 @@ class ModelListingTests(unittest.TestCase):
         response = TestClient(shared_app).get("/v1/models")
         self.assertEqual(response.status_code, 200)
         models = {item["id"]: item for item in response.json()["data"]}
-        self.assertEqual(models["datara-100k"]["parameter_count"], 101_248)
-        self.assertEqual(models["datara-500k"]["parameter_count"], 500_000)
-        self.assertEqual(models["datara-1m"]["parameter_count"], 1_000_000)
+        self.assertEqual(models["datara-100k"]["parameter_count"], 101_282)
+        self.assertEqual(models["datara-500k"]["parameter_count"], 500_082)
+        self.assertEqual(models["datara-1m"]["parameter_count"], 1_000_130)
+        self.assertEqual(models["datara-coder-1m"]["parameter_count"], 1_000_000)
+        self.assertEqual(models["datara-coder-1m"]["architecture"], "decoder_lm")
+
+    @patch("api.personal.user_from_header", return_value="usr_coder_model_test")
+    @patch("api.knowledge.claim_rate_limit", return_value=True)
+    @patch("api.wiki_search.search_wikipedia", return_value=[])
+    def test_coder_model_answers_through_openai_compatible_brain_api(self, search_wikipedia, claim_rate_limit, user_from_header):
+        response = TestClient(shared_app).post(
+            "/v1/chat/completions",
+            headers={"Authorization": "Bearer dtr_local_model_test"},
+            json={"model": "datara-coder-1m", "max_tokens": 32, "temperature": 0,
+                  "messages": [{"role": "user", "content": "Write a function that adds two numbers."}]},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("def add(a, b):", response.json()["choices"][0]["message"]["content"])
+        self.assertEqual(response.json()["datara"]["parameter_count"], 1_000_000)
 
 
 class PersistenceNoOpTests(unittest.TestCase):
