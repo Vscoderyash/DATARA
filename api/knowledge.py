@@ -685,11 +685,20 @@ def attach_knowledge_routes(app, ns):
     @app.post("/mcp/v1/chat/completions")
     @app.post("/v1/chat/completions")
     def retrieval_chat(body: RetrievalRequest, authorization: str = Header(default="")):
-        output_tokens = min(body.max_tokens, 128)
         # Keys created in DATARA's Connect page authorize shared Brain inference.
-        from api.personal import user_from_header
+        from api.personal import jarvis_session_from_header, user_from_header
         try:
-            user_id = user_from_header(authorization)
+            if authorization.startswith("Bearer dta_"):
+                jarvis_session = jarvis_session_from_header(authorization)
+                user_id = jarvis_session["user_id"]
+                if body.model != jarvis_session["model"]:
+                    raise HTTPException(403, "This JARVIS connection is limited to the DATARA model selected when it was connected.")
+                output_tokens = min(int(jarvis_session["max_tokens"]), 128)
+                generation_temperature = float(jarvis_session["temperature"])
+            else:
+                user_id = user_from_header(authorization)
+                output_tokens = min(body.max_tokens, 128)
+                generation_temperature = body.temperature
         except HTTPException:
             raise
         except Exception as exc:
@@ -798,7 +807,7 @@ def attach_knowledge_routes(app, ns):
                                  not query_words or query_words & brain_terms(sentence + " " + selected[0].get("title", ""))):
                     return f"[1] {sentence}", False, None
                 return _extractive_brain_answer(selected, retrieval_query), False, "retrieval_excerpt"
-            candidate = generate_text(body.model, prompt, output_tokens, body.temperature).strip()
+            candidate = generate_text(body.model, prompt, output_tokens, generation_temperature).strip()
             if model_architecture == "decoder_lm" and candidate:
                 return candidate, True, None
             if _model_draft_is_grounded(candidate, evidence):

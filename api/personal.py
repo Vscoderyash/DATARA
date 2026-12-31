@@ -6,7 +6,7 @@ import re
 from urllib.parse import quote_plus
 import feedparser
 from api.collection import fetch_bytes
-from fastapi import FastAPI, Header, HTTPException, Query, Request as FastAPIRequest
+from fastapi import FastAPI, Header, HTTPException, Query, Request as FastAPIRequest, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -61,6 +61,14 @@ def db():
     c.execute("""CREATE TABLE IF NOT EXISTS datara_accounts(
       user_id TEXT PRIMARY KEY,api_key_hash TEXT UNIQUE NOT NULL,key_prefix TEXT NOT NULL,
       created_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_jarvis_codes(
+      code_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,created_at TEXT NOT NULL,expires_at TEXT NOT NULL,
+      model_id TEXT NOT NULL,max_tokens INTEGER NOT NULL,temperature REAL NOT NULL,used_at TEXT)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS datara_jarvis_sessions(
+      token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,revoked_at TEXT,model_id TEXT NOT NULL,
+      max_tokens INTEGER NOT NULL,temperature REAL NOT NULL)""")
+    c.execute("CREATE INDEX IF NOT EXISTS datara_jarvis_sessions_user ON datara_jarvis_sessions(user_id,expires_at)")
     c.execute("""CREATE TABLE IF NOT EXISTS datara_personal_records(
       user_id TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,summary TEXT,url TEXT,
       source TEXT,category TEXT,published TEXT,collected_at TEXT,quality_score INTEGER,
@@ -82,15 +90,35 @@ def db():
     c.commit()
     return c
 
-def user_from_header(authorization):
+def jarvis_session_from_header(authorization):
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401,"Use a DATARA JARVIS connection token")
+    token=authorization[7:].strip()
+    if not token.startswith("dta_") or len(token)>200:
+        raise HTTPException(401,"Invalid DATARA JARVIS connection token")
+    c=db()
+    row=c.execute("""SELECT s.user_id,s.model_id,s.max_tokens,s.temperature,s.expires_at
+      FROM datara_jarvis_sessions s JOIN datara_accounts a ON a.user_id=s.user_id
+      WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.active=1""",
+      [hashlib.sha256(token.encode()).hexdigest(),now()]).fetchone()
+    c.close()
+    if not row:
+        raise HTTPException(401,"Invalid, expired, or revoked DATARA JARVIS connection")
+    return {"user_id":row[0],"model":row[1],"max_tokens":row[2],"temperature":row[3],"expires_at":row[4]}
+
+def user_from_header(authorization, allow_jarvis=False):
     if not authorization.startswith("Bearer "):
         raise HTTPException(401,"Use Authorization: Bearer YOUR_DATARA_API_KEY")
     token=authorization[7:].strip()
+    if token.startswith("dta_"):
+        if not allow_jarvis:
+            raise HTTPException(401,"Invalid DATARA API key")
+        return jarvis_session_from_header(authorization)["user_id"]
     if not token.startswith("dtr_") or len(token)>200:
         raise HTTPException(401,"Invalid DATARA API key")
     c=db()
-    row=c.execute("SELECT user_id FROM datara_accounts WHERE api_key_hash=? AND active=1",
-                  [hashlib.sha256(token.encode()).hexdigest()]).fetchone()
+    token_hash=hashlib.sha256(token.encode()).hexdigest()
+    row=c.execute("SELECT user_id FROM datara_accounts WHERE api_key_hash=? AND active=1",[token_hash]).fetchone()
     c.close()
     if not row:
         raise HTTPException(401,"Invalid or revoked DATARA API key")
@@ -337,6 +365,8 @@ def rotate_key(authorization:str=Header(default="")):
     uid=user_from_header(authorization); token="dtr_"+secrets.token_urlsafe(36); c=db()
     c.execute("UPDATE datara_accounts SET api_key_hash=?,key_prefix=? WHERE user_id=?",
       [hashlib.sha256(token.encode()).hexdigest(),token[:12],uid])
+    c.execute("UPDATE datara_jarvis_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",[now(),uid])
+    c.execute("DELETE FROM datara_jarvis_codes WHERE user_id=?",[uid])
     c.commit(); c.close()
     return {"api_key":token,"message":"Old key revoked. Save this new key securely."}
 
@@ -344,8 +374,79 @@ def rotate_key(authorization:str=Header(default="")):
 def revoke_key(authorization:str=Header(default="")):
     uid=user_from_header(authorization); c=db()
     c.execute("UPDATE datara_accounts SET active=0 WHERE user_id=?",[uid])
+    c.execute("UPDATE datara_jarvis_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",[now(),uid])
+    c.execute("DELETE FROM datara_jarvis_codes WHERE user_id=?",[uid])
     c.commit(); c.close()
     return {"revoked":True,"message":"This DATARA API key has been revoked."}
+
+class JarvisAuthorizeRequest(BaseModel):
+    model:str=Field(pattern=r"^datara-(?:brain|100k|500k|1m|coder-1m|phase2)$")
+    max_tokens:int=Field(ge=1,le=128)
+    temperature:float=Field(ge=0,le=1.5)
+
+@app.post("/api/personal/jarvis/authorize")
+def authorize_jarvis(body:JarvisAuthorizeRequest,response:Response,authorization:str=Header(default="")):
+    response.headers["Cache-Control"]="no-store"
+    uid=user_from_header(authorization)
+    code="jrc_"+secrets.token_urlsafe(32)
+    created=now(); expires=(datetime.now(timezone.utc)+timedelta(seconds=120)).isoformat()
+    c=db()
+    c.execute("DELETE FROM datara_jarvis_codes WHERE expires_at<=?",[created])
+    c.execute("""INSERT INTO datara_jarvis_codes
+      (code_hash,user_id,created_at,expires_at,model_id,max_tokens,temperature,used_at) VALUES(?,?,?,?,?,?,?,NULL)""",
+      [hashlib.sha256(code.encode()).hexdigest(),uid,created,expires,body.model,body.max_tokens,body.temperature])
+    c.commit(); c.close()
+    return {"authorization_code":code,"expires_in":120}
+
+class JarvisExchangeRequest(BaseModel):
+    authorization_code:str=Field(min_length=32,max_length=120)
+
+@app.post("/api/personal/jarvis/exchange")
+def exchange_jarvis(body:JarvisExchangeRequest,response:Response):
+    response.headers["Cache-Control"]="no-store"
+    now_value=now(); code_hash=hashlib.sha256(body.authorization_code.encode()).hexdigest()
+    claim_id=secrets.token_hex(16)
+    c=db()
+    try:
+        c.execute("""UPDATE datara_jarvis_codes SET used_at=?
+          WHERE code_hash=? AND expires_at>? AND used_at IS NULL""",[claim_id,code_hash,now_value])
+        row=c.execute("""SELECT user_id,model_id,max_tokens,temperature FROM datara_jarvis_codes
+          WHERE code_hash=? AND used_at=?""",[code_hash,claim_id]).fetchone()
+        if not row:
+            c.rollback(); raise HTTPException(401,"This DATARA connection code is invalid, expired, or already used.")
+        token="dta_"+secrets.token_urlsafe(36)
+        created=now(); expires=(datetime.now(timezone.utc)+timedelta(hours=8)).isoformat()
+        c.execute("""INSERT INTO datara_jarvis_sessions
+          (token_hash,user_id,created_at,expires_at,revoked_at,model_id,max_tokens,temperature)
+          VALUES(?,?,?,?,NULL,?,?,?)""",
+          [hashlib.sha256(token.encode()).hexdigest(),row[0],created,expires,row[1],row[2],row[3]])
+        c.execute("DELETE FROM datara_jarvis_codes WHERE code_hash=?",[code_hash])
+        c.execute("DELETE FROM datara_jarvis_sessions WHERE expires_at<=? OR revoked_at IS NOT NULL",[created])
+        c.commit()
+        return {"access_token":token,"expires_at":expires,"expires_in":28800,"scope":"jarvis-chat",
+                "model":row[1],"max_tokens":row[2],"temperature":row[3]}
+    finally:
+        c.close()
+
+@app.post("/api/personal/jarvis/verify")
+def verify_jarvis(authorization:str=Header(default="")):
+    token=authorization[7:].strip() if authorization.startswith("Bearer ") else ""
+    if not token.startswith("dta_"):
+        raise HTTPException(401,"Use a DATARA JARVIS connection token.")
+    session=jarvis_session_from_header(authorization)
+    return {**session,"scope":"jarvis-chat"}
+
+@app.post("/api/personal/jarvis/revoke-all")
+def revoke_jarvis(authorization:str=Header(default="")):
+    token=authorization[7:].strip() if authorization.startswith("Bearer ") else ""
+    if not token.startswith("dtr_"):
+        raise HTTPException(401,"Use your DATARA API key to revoke JARVIS access.")
+    uid=user_from_header(authorization); c=db()
+    result=c.execute("UPDATE datara_jarvis_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",[now(),uid])
+    revoked=max(0,int(getattr(result,"rowcount",0) or 0))
+    c.execute("DELETE FROM datara_jarvis_codes WHERE user_id=?",[uid])
+    c.commit(); c.close()
+    return {"revoked":True,"sessions":revoked}
 
 @app.post("/api/personal/collect")
 def collect(authorization:str=Header(default="")):
