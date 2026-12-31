@@ -53,7 +53,8 @@ Keys are created by `POST /api/personal/register`. Only SHA-256 hashes are store
 | `datara-1m` | 1,000,130 | Extractive question answering |
 | `datara-brain` | Retrieval service | Returns retrieved source records without model generation |
 | `datara-coder-1m` | 1,000,000 | From-scratch causal text-and-code generation |
-| `datara-coder-10m` | 9,062,720 | Larger from-scratch causal text-and-code generation; available after training and deployment |
+| `datara-coder-5m` | 5,000,000 | From-scratch causal text-and-code generation |
+| `datara-coder-10m` | 9,072,960 | Approximately 10M from-scratch causal text-and-code generation |
 
 Model IDs appear in `GET /v1/models` only when NumPy inference weights (or their verified parts), tokenizer, and training manifest are present in the deployment. Training uses PyTorch locally; the deployed API runs the same compact models with NumPy, keeping the serverless package small. Each trained model folder includes its weights, tokenizer, configuration, training/validation counts, loss, and digests. The corpus and intermediate training data stay local and are not committed.
 

@@ -56,7 +56,7 @@ function runtimeSettings(){const maxTokens=Number($("maxTokensSelect").value),te
 async function connectJarvis(){
  if(!apiKey){status("Connect your DATARA key here first.","warn");return}
  let settings;try{settings=runtimeSettings()}catch(error){status(error.message,"bad");return}
- const model=selectedModel();if(!/^datara-(?:brain|100k|500k|1m|coder-1m|phase2)$/.test(model)){status("Choose an available DATARA model first.","bad");return}
+ const model=selectedModel();if(!/^datara-(?:brain|100k|500k|1m|coder-(?:1m|5m|10m)|phase2)$/.test(model)){status("Choose an available DATARA model first.","bad");return}
  const button=$("connectJarvisButton"),connectionStatus=$("jarvisConnectStatus"),targetUrl="https://jarvisv02.vercel.app/",targetOrigin=new URL(targetUrl).origin,requestId=crypto.randomUUID();
  const target=window.open(targetUrl,"jarvis-datara-chat");if(!target){connectionStatus.textContent="Allow this page to open JARVIS, then try again.";connectionStatus.className="status bad";return}
  button.disabled=true;connectionStatus.textContent="Creating a secure JARVIS connection…";connectionStatus.className="status";let attempts=0,intervalId=0,timeoutId=0;

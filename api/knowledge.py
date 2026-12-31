@@ -648,7 +648,7 @@ def attach_knowledge_routes(app, ns):
     def datara_models():
         data = [{"id": "datara-brain", "object": "model", "owned_by": "datara",
                  "description": "Retrieval-only access to the shared DATARA Brain."}]
-        for name in ("datara-100k", "datara-500k", "datara-1m", "datara-coder-1m", "datara-coder-10m", "datara-phase2"):
+        for name in ("datara-100k", "datara-500k", "datara-1m", "datara-coder-1m", "datara-coder-5m", "datara-coder-10m", "datara-phase2"):
             manifest_file = model_root / name / "manifest.json"
             checkpoint_file = model_root / name / "weights.npz"
             checkpoint_parts = list((model_root / name).glob("weights.npz.part-*"))
@@ -716,7 +716,7 @@ def attach_knowledge_routes(app, ns):
         query = next((m.content for m in reversed(body.messages) if m.role == "user"), "").strip()
         if not query:
             raise HTTPException(400, "A user message is required.")
-        allowed_models = {"datara-brain", "datara-100k", "datara-500k", "datara-1m", "datara-coder-1m", "datara-coder-10m", "datara-phase2"}
+        allowed_models = {"datara-brain", "datara-100k", "datara-500k", "datara-1m", "datara-coder-1m", "datara-coder-5m", "datara-coder-10m", "datara-phase2"}
         if body.model not in allowed_models:
             raise HTTPException(404, "Unknown DATARA model. Request GET /v1/models for the available model IDs.")
         retrieval_query, query_terms = _chat_retrieval_query(query, body.messages)
@@ -751,7 +751,7 @@ def attach_knowledge_routes(app, ns):
             answer = conversation
         elif calculation is not None:
             answer = calculation
-        elif not selected and body.model not in {"datara-coder-1m", "datara-coder-10m"}:
+        elif not selected and body.model not in {"datara-coder-1m", "datara-coder-5m", "datara-coder-10m"}:
             answer = "DATARA's Brain has no matching source records for this question yet. Try a topic from the current indexed dataset or collect more data."
         elif body.model == "datara-brain":
             context = [f"[{i}] {item.get('title','')} — {item.get('summary','')}"
@@ -767,7 +767,7 @@ def attach_knowledge_routes(app, ns):
                 for message in body.messages[-4:]
                 if message.role in ("user", "assistant")
             )
-            if body.model in {"datara-coder-1m", "datara-coder-10m"}:
+            if body.model in {"datara-coder-1m", "datara-coder-5m", "datara-coder-10m"}:
                 dialogue = []
                 for message in body.messages[-8:]:
                     speaker = "User" if message.role == "user" else "Assistant"

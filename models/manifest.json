@@ -34,6 +34,13 @@
       "architecture": "decoder_lm",
       "validation_loss": 6.445038477579753,
       "source_files": 483
+    },
+    {
+      "id": "datara-coder-5m",
+      "parameter_count": 5000000,
+      "architecture": "decoder_lm",
+      "validation_loss": 6.490269462267558,
+      "source_files": 483
     }
   ]
 }

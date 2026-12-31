@@ -1,4 +1,4 @@
-"""Train a from-scratch, approximately ten-million-parameter text-and-code Transformer."""
+"""Train a from-scratch five-million or approximately ten-million-parameter text-and-code Transformer."""
 import argparse
 import ast
 import hashlib
@@ -14,6 +14,16 @@ import torch
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MODEL_SPECS = {
+    "datara-coder-5m": {
+        "vocab_size": 3708, "d_model": 208, "n_layers": 8, "n_heads": 8,
+        "max_seq_len": 256, "task_bias": 96, "target_parameters": 5_000_000,
+    },
+    "datara-coder-10m": {
+        "vocab_size": 4333, "d_model": 256, "n_layers": 10, "n_heads": 8,
+        "max_seq_len": 256, "task_bias": 64, "target_parameters": 9_072_960,
+    },
+}
 MODEL_NAME = "datara-coder-10m"
 MODEL_DIR = PROJECT_ROOT / "models" / MODEL_NAME
 VOCAB_SIZE = 4333
@@ -31,6 +41,25 @@ from training.small_models import DATARACompact, ModelConfig, count_parameters
 
 CONFIG = ModelConfig(MODEL_NAME, VOCAB_SIZE, D_MODEL, N_LAYERS, N_HEADS,
                      MAX_SEQ_LEN, TASK_BIAS, 9_072_960)
+
+
+def configure_model(model_name):
+    """Select one exact model configuration before building or training it."""
+    global MODEL_NAME, MODEL_DIR, VOCAB_SIZE, D_MODEL, N_LAYERS, N_HEADS, MAX_SEQ_LEN, TASK_BIAS, CONFIG
+    if model_name not in MODEL_SPECS:
+        raise SystemExit(f"Choose one of the supported coder models: {', '.join(MODEL_SPECS)}.")
+    spec = MODEL_SPECS[model_name]
+    MODEL_NAME = model_name
+    MODEL_DIR = PROJECT_ROOT / "models" / MODEL_NAME
+    VOCAB_SIZE = spec["vocab_size"]
+    D_MODEL = spec["d_model"]
+    N_LAYERS = spec["n_layers"]
+    N_HEADS = spec["n_heads"]
+    MAX_SEQ_LEN = spec["max_seq_len"]
+    TASK_BIAS = spec["task_bias"]
+    CONFIG = ModelConfig(MODEL_NAME, VOCAB_SIZE, D_MODEL, N_LAYERS, N_HEADS,
+                         MAX_SEQ_LEN, TASK_BIAS, spec["target_parameters"])
+    return CONFIG
 
 BUILTIN_TEXT_AND_CODE = [
     "User: Hi.\nAssistant: Hello! I can explain a topic or help with a small Python example.\n",
@@ -375,9 +404,12 @@ def main():
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
-    parser.add_argument("--resume", action="store_true", help="continue training an existing datara-coder-10m checkpoint")
+    parser.add_argument("--model", choices=sorted(MODEL_SPECS), default=MODEL_NAME,
+                        help="select the 5M or 10M class text-and-code model")
+    parser.add_argument("--resume", action="store_true", help="continue training this model's existing checkpoint")
     parser.add_argument("--show-parameters", action="store_true", help="print the exact model parameter breakdown and exit")
     args = parser.parse_args()
+    configure_model(args.model)
     if args.show_parameters:
         model = DATARACompact(CONFIG)
         print_parameter_breakdown(model)

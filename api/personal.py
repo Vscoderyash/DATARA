@@ -380,7 +380,7 @@ def revoke_key(authorization:str=Header(default="")):
     return {"revoked":True,"message":"This DATARA API key has been revoked."}
 
 class JarvisAuthorizeRequest(BaseModel):
-    model:str=Field(pattern=r"^datara-(?:brain|100k|500k|1m|coder-1m|phase2)$")
+    model:str=Field(pattern=r"^datara-(?:brain|100k|500k|1m|coder-(?:1m|5m|10m)|phase2)$")
     max_tokens:int=Field(ge=1,le=128)
     temperature:float=Field(ge=0,le=1.5)
 
