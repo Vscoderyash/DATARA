@@ -58,6 +58,10 @@ Keys are created by `POST /api/personal/register`. Only SHA-256 hashes are store
 
 Model IDs appear in `GET /v1/models` only when NumPy inference weights (or their verified parts), tokenizer, and training manifest are present in the deployment. Training uses PyTorch locally; the deployed API runs the same compact models with NumPy, keeping the serverless package small. Each trained model folder includes its weights, tokenizer, configuration, training/validation counts, loss, and digests. The corpus and intermediate training data stay local and are not committed.
 
+### Needlepack context compression
+
+Coder chat requests use Needlepack to choose distinct, query-relevant source sentences and fit them to the selected model's actual BPE token budget. The full Brain records and source URLs remain stored as before; Needlepack only compacts the evidence placed in the model prompt, so the 256-token context can carry more distinct evidence with less repetition. In a local three-record vehicle/battery example, the old excerpts used 336 BPE tokens; Needlepack kept three relevant evidence lines in 82 tokens, about 76% fewer. Savings depend on the query and source overlap. Non-streaming responses report `datara.context_pack` counts; streaming responses include the same metrics on the initial chunk. The metrics compare the old title-plus-400-character excerpts with the packed evidence and report the final prompt token count.
+
 The shared Brain is continuously updated by bounded scheduled and manually requested batches. Adding records changes retrieval immediately; it does not train or change model parameters. A new training run is required to update model weights.
 
 ## Collection and schedule

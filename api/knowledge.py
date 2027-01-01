@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from api.brain import rank_records, select_diverse_records, terms as brain_terms, expand_concepts
+from api.evidence_pack import fit_dialogue, pack_evidence
 from api.collection import fetch_bytes
 from api.qa_retrieval import match_question
 from api.basic_math import answer_arithmetic
@@ -747,6 +748,8 @@ def attach_knowledge_routes(app, ns):
         model_parameters = None
         model_requested = False
         model_architecture = None
+        model_tokenizer = None
+        context_pack = None
         if conversation is not None:
             answer = conversation
         elif calculation is not None:
@@ -783,8 +786,8 @@ def attach_knowledge_routes(app, ns):
                     f"Brain evidence:\n{evidence}\nConversation:\n{history}\nAssistant:"
                 )
             try:
-                from training.inference import extract_sentence, generate_text, load_model
-                manifest = load_model(body.model)[2]
+                from training.inference import MODEL_CONFIGS, extract_sentence, generate_text, load_model
+                _, model_tokenizer, manifest = load_model(body.model)
                 model_parameters = manifest.get("parameter_count")
                 model_architecture = manifest.get("architecture")
             except FileNotFoundError as exc:
@@ -795,13 +798,26 @@ def attach_knowledge_routes(app, ns):
                 if isinstance(exc, ModuleNotFoundError) and exc.name:
                     error_type += f": {exc.name}"
                 raise HTTPException(503, f"DATARA could not load the selected trained model ({error_type}).") from exc
+            if body.model in {"datara-coder-1m", "datara-coder-5m", "datara-coder-10m"}:
+                context_limit = MODEL_CONFIGS[body.model]["max_seq_len"]
+                input_limit = max(1, context_limit - min(output_tokens, context_limit - 1) - 1)
+                latest_user = max((i for i, message in enumerate(body.messages) if message.role == "user"), default=len(body.messages) - 1)
+                dialogue = fit_dialogue(body.messages[:latest_user], query, model_tokenizer,
+                                        max(1, input_limit * 2 // 3))
+                prefix = dialogue + ("\nDATARA Brain evidence:\n" if selected else "")
+                suffix = "\nAssistant:"
+                packed = pack_evidence(selected, retrieval_query, model_tokenizer,
+                                       input_limit, prefix=prefix, suffix=suffix)
+                evidence = packed["text"]
+                prompt = prefix + evidence + suffix
+                context_pack = packed["stats"]
             model_requested = True
 
         def resolve_answer():
             if not model_requested:
                 return answer, False, None
             if model_architecture == "extractive_qa":
-                sentence = extract_sentence(body.model, query, str(selected[0].get("summary", "")), output_tokens)
+                sentence = extract_sentence(body.model, query, evidence or str(selected[0].get("summary", "")), output_tokens)
                 query_words = brain_terms(retrieval_query)
                 if sentence and (selected[0].get("question_match") or
                                  not query_words or query_words & brain_terms(sentence + " " + selected[0].get("title", ""))):
@@ -828,7 +844,8 @@ def attach_knowledge_routes(app, ns):
             def stream_chunks():
                 yield "data: " + json.dumps({"id": completion_id, "object": "chat.completion.chunk",
                     "created": now, "model": body.model,
-                    "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}]},
+                    "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
+                    "datara": {"context_pack": context_pack}},
                     separators=(",", ":")) + "\n\n"
                 resolved, _, _ = resolve_answer()
                 final_text = append_sources(resolved)
@@ -855,4 +872,5 @@ def attach_knowledge_routes(app, ns):
                                   "arithmetic" if calculation is not None else
                                   "extractive_qa" if model_architecture == "extractive_qa" and not generation_fallback else
                                   ("generated" if model_generated else "retrieval"),
-                    "matches":len(selected),"sources":sources,"parameter_count":model_parameters}}
+                    "matches":len(selected),"sources":sources,"parameter_count":model_parameters,
+                    "context_pack":context_pack}}
