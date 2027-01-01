@@ -150,6 +150,7 @@ def write_q4_shard(
                 maxima = np.max(np.abs(values), axis=1)
                 scales = np.ones(batch_blocks, dtype=np.float32)
                 np.divide(maxima, 7.0, out=scales, where=maxima != 0)
+                scales[(maxima != 0) & (scales == 0)] = np.finfo(np.float32).tiny
                 with np.errstate(over="ignore", under="ignore"):
                     stored_scales = scales.astype(scale_format)
                 if not np.isfinite(stored_scales).all() or np.any(stored_scales == 0):

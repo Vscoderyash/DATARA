@@ -39,6 +39,12 @@ experts are loaded through the LRU. This is an inference building block;
 DATARA's current trained models do not use it, and no 1B/1T weights or trained
 router are included.
 
+An optional [Rust Q4 tool](../tools/datara-q4/README.md) streams raw float32
+files into the same shard format. The Rust and Python formats are checked for
+interoperability in GitHub Actions. The live Python API does not use the Rust
+binary, so it does not change chat latency until a supported runtime integration
+is built and benchmarked.
+
 ```python
 from training.paged_experts import PagedExpertCache, write_q4_shard
 

@@ -1,4 +1,6 @@
 import importlib.util
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -167,6 +169,30 @@ class PagedExpertTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "expected 12"):
                 layer(np.ones((1, 2), dtype=np.float32))
+
+    @unittest.skipUnless(os.environ.get("DATARA_Q4_BIN"), "Rust Q4 binary is only present in the cloud interop job")
+    def test_rust_and_python_q4_files_are_interoperable(self):
+        binary = os.environ["DATARA_Q4_BIN"]
+        weights = np.linspace(-4.0, 4.0, 517, dtype=np.float32).reshape(11, 47)
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            raw = root / "weights.f32le"
+            rust_shard = root / "rust.dtaq4"
+            python_shard = root / "python.dtaq4"
+            rust_decoded = root / "rust-decoded.f32le"
+            python_decoded = root / "python-decoded.f32le"
+            raw.write_bytes(weights.astype("<f4").tobytes())
+
+            subprocess.run([binary, "pack", str(raw), str(rust_shard), "11,47", "64"], check=True)
+            rust_result = read_q4_shard(rust_shard)
+            subprocess.run([binary, "unpack", str(rust_shard), str(rust_decoded)], check=True)
+            rust_values = np.fromfile(rust_decoded, dtype="<f4").reshape(weights.shape).astype(np.float16)
+            np.testing.assert_array_equal(rust_values, rust_result)
+
+            write_q4_shard(weights, python_shard, block_size=64)
+            subprocess.run([binary, "unpack", str(python_shard), str(python_decoded)], check=True)
+            python_values = np.fromfile(python_decoded, dtype="<f4").reshape(weights.shape).astype(np.float16)
+            np.testing.assert_array_equal(python_values, read_q4_shard(python_shard))
 
 
 if __name__ == "__main__":
