@@ -6,11 +6,13 @@ on:
     paths:
       - "training/paged_experts.py"
       - "tests/test_paged_experts.py"
+      - "tools/datara-q4/**"
       - ".github/workflows/paged-experts.yml"
   pull_request:
     paths:
       - "training/paged_experts.py"
       - "tests/test_paged_experts.py"
+      - "tools/datara-q4/**"
       - ".github/workflows/paged-experts.yml"
   workflow_dispatch:
 
@@ -20,15 +22,22 @@ permissions:
 jobs:
   storage-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
       - name: Install storage-test dependency
         run: python -m pip install "numpy>=2,<3"
-      - name: Test Q4 encoding, decoding, and cache limits
+      - name: Test Rust Q4 codec
+        run: cargo test --manifest-path tools/datara-q4/Cargo.toml
+      - name: Build Rust Q4 CLI
+        run: cargo build --release --manifest-path tools/datara-q4/Cargo.toml
+      - name: Test Python and Rust Q4 interoperability
+        env:
+          DATARA_Q4_BIN: ${{ github.workspace }}/tools/datara-q4/target/release/datara-q4
         run: python -m unittest discover -s tests -p "test_paged_experts.py" -v
 
   repository-tests:
