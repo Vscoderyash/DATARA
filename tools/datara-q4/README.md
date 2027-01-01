@@ -17,3 +17,8 @@ shape's dimensions as values. The Rust codec is an optional data tool; the
 deployed Python API does not call it. The GitHub Actions interop test checks
 that Python and Rust can read each other's shards. Performance claims require a
 separate benchmark on the intended hosting hardware.
+
+`benchmark.py` compares three 10M-parameter Q4 packing runs on the same
+memory-mapped input. It includes SHA-256 work in both timings. GitHub Actions
+prints the median timings as informational output; runner timings vary, and the
+benchmark does not measure chat generation or API latency.

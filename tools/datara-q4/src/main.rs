@@ -34,6 +34,7 @@ fn run() -> Result<(), String> {
             let header = pack_f32le(&mut BufReader::new(source), &mut writer, &shape, block_size)
                 .map_err(|error| format!("pack failed: {error}"))?;
             writer.flush().map_err(|error| format!("flush {output}: {error}"))?;
+            writer.get_ref().sync_all().map_err(|error| format!("sync {output}: {error}"))?;
             println!("packed {} parameters into {}", header.parameter_count, output);
         }
         "unpack" => {
@@ -47,6 +48,7 @@ fn run() -> Result<(), String> {
             let header = unpack_f32le(&mut BufReader::new(source), &mut writer)
                 .map_err(|error| format!("unpack failed: {error}"))?;
             writer.flush().map_err(|error| format!("flush {output}: {error}"))?;
+            writer.get_ref().sync_all().map_err(|error| format!("sync {output}: {error}"))?;
             println!("unpacked {} parameters with shape {:?} into {}", header.parameter_count, header.shape, output);
         }
         "help" | "--help" | "-h" => println!("{}", usage()),
