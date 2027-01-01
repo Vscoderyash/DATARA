@@ -8,6 +8,7 @@ if importlib.util.find_spec("numpy"):
     import numpy as np
     from training.paged_experts import (
         PagedExpertCache,
+        PagedMoEFeedForward,
         float16_resident_bytes,
         q4_storage_bytes,
         read_q4_header,
@@ -127,6 +128,45 @@ class PagedExpertTests(unittest.TestCase):
         cache = PagedExpertCache(".", max_cache_bytes=1024)
         with self.assertRaisesRegex(ValueError, "plain file name"):
             cache.load("../outside")
+
+    def test_top_one_moe_routes_and_loads_selected_experts(self):
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            identity = np.array([[1, 0], [0, 1]], dtype=np.float32)
+            zeros = np.zeros(2, dtype=np.float32)
+            for name, output_scale in (("expert-a", 1.0), ("expert-b", 2.0)):
+                params = np.concatenate(
+                    (identity.reshape(-1), zeros, (identity * output_scale).reshape(-1), zeros)
+                )
+                write_q4_shard(params, root / f"{name}.dtaq4")
+            cache = PagedExpertCache(root, max_cache_bytes=float16_resident_bytes(12))
+            layer = PagedMoEFeedForward(
+                cache,
+                router_weights=np.array([[5, 0], [-5, 0]], dtype=np.float32),
+                expert_inner_sizes={"expert-a": 2, "expert-b": 2},
+                top_k=1,
+            )
+            result = layer(np.array([[1, 0], [-1, 0]], dtype=np.float32))
+
+        self.assertEqual(result.shape, (2, 2))
+        self.assertTrue(np.isfinite(result).all())
+        self.assertGreater(float(result[0, 0]), 0.5)
+        self.assertLess(float(result[1, 0]), 0.0)
+        self.assertEqual(cache.resident_bytes, float16_resident_bytes(12))
+        self.assertEqual(list(cache._cache), ["expert-b"])
+
+    def test_moe_rejects_invalid_router_and_expert_shapes(self):
+        cache = PagedExpertCache(".", max_cache_bytes=1024)
+        with self.assertRaisesRegex(ValueError, "one row per expert"):
+            PagedMoEFeedForward(cache, np.zeros((1, 2)), {"a": 2, "b": 2})
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            write_q4_shard(np.zeros(4, dtype=np.float32), root / "expert.dtaq4")
+            layer = PagedMoEFeedForward(
+                PagedExpertCache(root, 1024), np.zeros((1, 2)), {"expert": 2}
+            )
+            with self.assertRaisesRegex(ValueError, "expected 12"):
+                layer(np.ones((1, 2), dtype=np.float32))
 
 
 if __name__ == "__main__":

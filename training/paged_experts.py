@@ -309,3 +309,90 @@ class PagedExpertCache:
         """Release all arrays retained by the cache."""
         self._cache.clear()
         self.resident_bytes = 0
+
+
+class PagedMoEFeedForward:
+    """Top-k routed feed-forward layer backed by quantized expert shards.
+
+    Each expert shard is a flat concatenation of ``w_in``, ``b_in``, ``w_out``,
+    and ``b_out`` in that order. Matrix shapes are ``(inner, width)`` and
+    ``(width, inner)``. The router remains a small resident float32 matrix.
+    """
+
+    def __init__(self, cache, router_weights, expert_inner_sizes, top_k=1, router_bias=None):
+        self.cache = cache
+        self.expert_ids = tuple(str(name) for name in expert_inner_sizes)
+        self.inner_sizes = {str(name): int(size) for name, size in expert_inner_sizes.items()}
+        self.router_weights = np.asarray(router_weights, dtype=np.float32)
+        self.top_k = int(top_k)
+        if not self.expert_ids or len(set(self.expert_ids)) != len(self.expert_ids):
+            raise ValueError("expert IDs must be non-empty and unique")
+        if any(size <= 0 for size in self.inner_sizes.values()):
+            raise ValueError("each expert inner size must be positive")
+        if self.router_weights.ndim != 2 or self.router_weights.shape[0] != len(self.expert_ids):
+            raise ValueError("router_weights must have one row per expert")
+        if not np.isfinite(self.router_weights).all():
+            raise ValueError("router_weights must contain only finite values")
+        if not 1 <= self.top_k <= len(self.expert_ids):
+            raise ValueError("top_k must be between one and the number of experts")
+        if router_bias is None:
+            self.router_bias = np.zeros(len(self.expert_ids), dtype=np.float32)
+        else:
+            self.router_bias = np.asarray(router_bias, dtype=np.float32)
+            if self.router_bias.shape != (len(self.expert_ids),) or not np.isfinite(self.router_bias).all():
+                raise ValueError("router_bias must be a finite value for each expert")
+
+    def __call__(self, hidden_states) -> np.ndarray:
+        """Route and mix each input row through its selected Q4 experts."""
+        values = np.asarray(hidden_states, dtype=np.float32)
+        if values.ndim < 1 or values.shape[-1] != self.router_weights.shape[1]:
+            raise ValueError("hidden_states must end in the router's model width")
+        if not np.isfinite(values).all() or np.any(np.abs(values) > np.finfo(np.float16).max):
+            raise ValueError("hidden_states must be finite and representable as float16")
+        original_shape = values.shape
+        width = original_shape[-1]
+        flat = values.reshape(-1, width)
+        if flat.shape[0] == 0:
+            return values.copy()
+
+        scores = flat @ self.router_weights.T + self.router_bias[None, :]
+        chosen = np.argpartition(scores, -self.top_k, axis=1)[:, -self.top_k:]
+        chosen_scores = np.take_along_axis(scores, chosen, axis=1)
+        chosen_scores -= np.max(chosen_scores, axis=1, keepdims=True)
+        route_weights = np.exp(chosen_scores)
+        route_weights /= np.sum(route_weights, axis=1, keepdims=True)
+        result = np.zeros_like(flat, dtype=np.float32)
+
+        for expert_index, expert_id in enumerate(self.expert_ids):
+            rows, slots = np.where(chosen == expert_index)
+            if rows.size == 0:
+                continue
+            inner = self.inner_sizes[expert_id]
+            expected = width * inner + inner + inner * width + width
+            params = self.cache.load(expert_id)
+            if params.size != expected:
+                raise ValueError(
+                    f"expert {expert_id!r} has {params.size} parameters; expected {expected}"
+                )
+            offset = 0
+            w_in = params[offset:offset + inner * width].reshape(inner, width)
+            offset += inner * width
+            b_in = params[offset:offset + inner]
+            offset += inner
+            w_out = params[offset:offset + width * inner].reshape(width, inner)
+            offset += width * inner
+            b_out = params[offset:offset + width]
+
+            routed = flat[rows].astype(np.float16) @ w_in.T
+            routed = routed.astype(np.float32) + b_in.astype(np.float32)[None, :]
+            cubic = np.float32(0.044715) * routed ** 3
+            activated = np.float32(0.5) * routed * (
+                np.float32(1.0) + np.tanh(np.float32(0.7978845608) * (routed + cubic))
+            )
+            projected = activated.astype(np.float16) @ w_out.T
+            projected = projected.astype(np.float32) + b_out.astype(np.float32)[None, :]
+            coefficients = route_weights[rows, slots, None]
+            np.add.at(result, rows, projected * coefficients)
+            del params, w_in, b_in, w_out, b_out
+
+        return result.reshape(original_shape)

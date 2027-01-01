@@ -32,6 +32,13 @@ arrays it retains. The cache limit covers arrays retained by the cache, not
 references a caller keeps after an entry is evicted, the Python process, or
 temporary runtime activations.
 
+`PagedMoEFeedForward` is a working NumPy top-k routed feed-forward layer over
+those shards. Each expert file contains the flattened `w_in`, `b_in`, `w_out`,
+and `b_out` arrays in that order. The router stays resident while selected
+experts are loaded through the LRU. This is an inference building block;
+DATARA's current trained models do not use it, and no 1B/1T weights or trained
+router are included.
+
 ```python
 from training.paged_experts import PagedExpertCache, write_q4_shard
 
