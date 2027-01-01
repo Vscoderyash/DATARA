@@ -35,6 +35,10 @@ jobs:
         run: cargo test --manifest-path tools/datara-q4/Cargo.toml
       - name: Build Rust Q4 CLI
         run: cargo build --release --manifest-path tools/datara-q4/Cargo.toml
+      - name: Compare Python and Rust Q4 packing speed
+        env:
+          DATARA_Q4_BIN: ${{ github.workspace }}/tools/datara-q4/target/release/datara-q4
+        run: python tools/datara-q4/benchmark.py
       - name: Test Python and Rust Q4 interoperability
         env:
           DATARA_Q4_BIN: ${{ github.workspace }}/tools/datara-q4/target/release/datara-q4
