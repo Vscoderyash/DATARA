@@ -3,11 +3,16 @@ import hashlib
 import os
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 import numpy as np
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 
 def digest(path):
@@ -40,6 +45,7 @@ def main():
             started = time.perf_counter()
             from training.paged_experts import write_q4_shard
             python_meta = write_q4_shard(mapped, python_path)
+            digest(python_path)
             python_seconds.append(time.perf_counter() - started)
             python_bytes = python_meta["file_bytes"]
 
@@ -51,9 +57,9 @@ def main():
                 capture_output=True,
                 text=True,
             )
-            rust_bytes = rust_path.stat().st_size
             digest(rust_path)
             rust_seconds.append(time.perf_counter() - started)
+            rust_bytes = rust_path.stat().st_size
 
         python_median = statistics.median(python_seconds)
         rust_median = statistics.median(rust_seconds)
