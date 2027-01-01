@@ -3,10 +3,11 @@
 ## Low-memory expert storage prototype
 
 The experimental [paged expert storage design](PAGED_EXPERTS.md) stores weights
-as blockwise Q4 shards and caps the decoded expert cache. It explains how a
-future sparse model could keep a 1T-parameter archive on persistent storage
-while loading a much smaller active set into memory. It is not a trained model
-or an API backend yet.
+as blockwise Q4 shards and caps the decoded expert cache. Its storage and LRU
+behavior are covered by `tests/test_paged_experts.py`. It explains how a future
+sparse model could keep a 1T-parameter archive on persistent storage while
+loading a much smaller active set into memory. It is not a trained model or an
+API backend yet.
 
 ## Phase 2: English Wikipedia
 

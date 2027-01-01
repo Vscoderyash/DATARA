@@ -2,17 +2,18 @@
 
 This prototype adds a bounded-memory storage primitive for a future sparse
 mixture-of-experts model. It stores each expert in blockwise signed 4-bit form
-with one float16 scale per 128 weights. `PagedExpertCache` decodes only requested
-experts and evicts least-recently-used decoded arrays when its byte budget is
-reached.
+with one float32 scale per 256 weights. The writer and reader process blocks in
+batches instead of making one Python file operation per block.
+`PagedExpertCache` decodes requested experts and evicts least-recently-used
+arrays when its byte budget is reached.
 
 ## What fits
 
-For the default block size, the archive uses 64 packed bytes plus a 2-byte scale
-for each 128 parameters. That is about 0.516 bytes per parameter before a small
-header. A 1B-parameter shard is about 516 MB on disk and 2 GB when decoded to
-float16, so it can fit in a 16 GB memory budget with room for runtime state and
-the active context.
+For the default block size, the archive uses 128 packed bytes plus a 4-byte
+scale for each 256 parameters. That is about 0.516 bytes per parameter before a
+small header. A 1B-parameter shard is about 516 MB on disk and 2 GB when decoded
+to float16, so its weights can fit in a 16 GB memory budget with room for
+runtime state and context.
 
 A 1T-parameter archive is about 516 GB on disk. It cannot be stored entirely in
 16 GB. A sparse model could have 1T total parameters while activating about 1B
@@ -27,7 +28,9 @@ Each `.dtaq4` file contains a self-describing header followed by fixed-size Q4
 blocks. The encoder is symmetric and lossy: values map to integers from -7 to 7
 with a per-block scale. `write_q4_shard()` emits one shard,
 `read_q4_shard()` decodes it to float16, and `PagedExpertCache` caps the decoded
-arrays it retains.
+arrays it retains. The cache limit covers arrays retained by the cache, not
+references a caller keeps after an entry is evicted, the Python process, or
+temporary runtime activations.
 
 ```python
 from training.paged_experts import PagedExpertCache, write_q4_shard
