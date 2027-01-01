@@ -1,5 +1,13 @@
 # DATARA compact model training
 
+## Low-memory expert storage prototype
+
+The experimental [paged expert storage design](PAGED_EXPERTS.md) stores weights
+as blockwise Q4 shards and caps the decoded expert cache. It explains how a
+future sparse model could keep a 1T-parameter archive on persistent storage
+while loading a much smaller active set into memory. It is not a trained model
+or an API backend yet.
+
 ## Phase 2: English Wikipedia
 
 The website's **Input** tab queues an authenticated job for a worker you run on
