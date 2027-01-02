@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from api.index import app as shared_app, persist_records, scheduled_collect, ensure_turso_schema, model_corpus
 from api.personal import app as personal_app, count_new_records, collect_for_user
-from api.knowledge import _extractive_brain_answer, _model_draft_is_grounded
+from api.knowledge import _extractive_brain_answer, _model_draft_is_grounded, _model_draft_is_substantive
 
 
 class DocumentationRouteTests(unittest.TestCase):
@@ -218,13 +218,22 @@ class CompactModelResponseGuardTests(unittest.TestCase):
         answer = "Neural networks learn patterns from data through layers and transform inputs into useful representations."
         self.assertTrue(_model_draft_is_grounded(answer, evidence))
 
+    def test_link_only_and_repetitive_decoder_output_is_rejected(self):
+        self.assertFalse(_model_draft_is_substantive("https://en.wikipedia.org/wiki/Neural_network"))
+        self.assertFalse(_model_draft_is_substantive("Neural network neural network neural network neural network neural network"))
+        self.assertTrue(_model_draft_is_substantive("A neural network learns patterns from examples and transforms inputs through connected layers."))
+
     def test_fallback_keeps_the_retrieved_article_excerpt(self):
         answer = _extractive_brain_answer([{
             "title": "Neural network", "summary": "A neural network learns patterns from data. It uses layers to transform inputs."
         }])
         self.assertIn("Neural network", answer)
         self.assertIn("learns patterns from data", answer)
-        self.assertIn("could not produce a grounded reply", answer)
+        self.assertIn("closest answer I found", answer)
+
+    def test_fallback_without_records_explains_what_is_missing(self):
+        answer = _extractive_brain_answer([])
+        self.assertIn("don't have enough readable information", answer)
 
 
 class PersonalCollectionCountTests(unittest.TestCase):

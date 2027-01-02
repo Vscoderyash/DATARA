@@ -81,11 +81,10 @@ def _chat_retrieval_query(query, messages=()):
 
 def _model_draft_is_grounded(draft, evidence):
     """Reject short, repetitive, or evidence-free output from these tiny models."""
-    words = re.findall(r"[a-z0-9']+", str(draft or "").casefold())
-    content = [word for word in words if len(word) > 3 and word not in _MODEL_STOP_WORDS]
-    unique = set(content)
-    if len(content) < 8 or len(unique) / max(1, len(content)) < 0.58:
+    if not _model_draft_is_substantive(draft):
         return False
+    words = re.findall(r"[a-z0-9']+", str(draft or "").casefold())
+    unique = {word for word in words if len(word) > 3 and word not in _MODEL_STOP_WORDS}
     evidence_words = {
         word for word in re.findall(r"[a-z0-9']+", str(evidence or "").casefold())
         if len(word) > 3 and word not in _MODEL_STOP_WORDS
@@ -93,10 +92,25 @@ def _model_draft_is_grounded(draft, evidence):
     overlap = unique & evidence_words
     if len(overlap) < max(2, min(4, round(len(unique) * 0.15))):
         return False
-    trigrams = [tuple(words[index:index + 3]) for index in range(max(0, len(words) - 2))]
-    if trigrams and max(trigrams.count(item) for item in set(trigrams)) > 2:
-        return False
     return True
+
+
+def _model_draft_is_substantive(draft):
+    """Reject URL-only, repetitive, and otherwise empty decoder output."""
+    text = str(draft or "").strip()
+    if not text:
+        return False
+    text = re.sub(r"(?i)\b(?:https?://|www\.)\S+", " ", text)
+    text = re.sub(r"\[[^\]]*\]\([^)]*\)", " ", text)
+    words = re.findall(r"[a-z0-9']+", text.casefold())
+    content = [word for word in words if len(word) > 3 and word not in _MODEL_STOP_WORDS]
+    code_like = bool(re.search(r"(?m)^\s*(?:def|class|import|from|function|const|let|var|return)\b|```|=>|[{};]", text))
+    if code_like:
+        return len(words) >= 5 and len(set(words)) >= 3
+    if len(content) < 5 or len(set(content)) / max(1, len(content)) < 0.55:
+        return False
+    trigrams = [tuple(words[index:index + 3]) for index in range(max(0, len(words) - 2))]
+    return not trigrams or max(trigrams.count(item) for item in set(trigrams)) <= 2
 
 
 def _extractive_brain_answer(items, query=""):
@@ -116,7 +130,9 @@ def _extractive_brain_answer(items, query=""):
         excerpt = " ".join(sentences[:1 if wanted else 2]).strip()[:320]
         if excerpt:
             lines.append(f"[{index}] {item.get('title', 'DATARA Brain record')}: {excerpt}")
-    return "DATARA found related Brain records. The compact model could not produce a grounded reply, so these source excerpts are provided instead:\n\n" + "\n\n".join(lines)
+    if not lines:
+        return "I don't have enough readable information in DATARA's Brain to answer that yet. Try a more specific question or add data about this topic."
+    return "Here is the closest answer I found in DATARA's Brain:\n\n" + "\n\n".join(lines)
 
 def _conn(ns, seed_sources=False, ensure_schema=True):
     if not ns["turso_configured"]():
@@ -824,8 +840,13 @@ def attach_knowledge_routes(app, ns):
                     return f"[1] {sentence}", False, None
                 return _extractive_brain_answer(selected, retrieval_query), False, "retrieval_excerpt"
             candidate = generate_text(body.model, prompt, output_tokens, generation_temperature).strip()
-            if model_architecture == "decoder_lm" and candidate:
-                return candidate, True, None
+            if model_architecture == "decoder_lm":
+                code_like = bool(re.search(r"(?m)^\s*(?:def|class|import|from|function|const|let|var|return)\b|```|=>|[{};]", candidate))
+                usable = _model_draft_is_substantive(candidate)
+                grounded = not evidence or code_like or _model_draft_is_grounded(candidate, evidence)
+                if usable and grounded:
+                    return candidate, True, None
+                return _extractive_brain_answer(selected, retrieval_query), False, "retrieval_excerpt"
             if _model_draft_is_grounded(candidate, evidence):
                 return candidate, True, None
             return _extractive_brain_answer(selected, retrieval_query), False, "retrieval_excerpt"
